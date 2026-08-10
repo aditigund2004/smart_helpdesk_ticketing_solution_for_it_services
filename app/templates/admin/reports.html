@@ -1,0 +1,37 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Reports & Analytics{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reports.css') }}">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<h1>📊 Reports & Analytics</h1>
+
+<div class="charts">
+
+    <div class="chart-box">
+        <h3>Status Overview</h3>
+        <canvas id="statusChart"></canvas>
+    </div>
+
+    <div class="chart-box">
+        <h3>Category Distribution</h3>
+        <canvas id="categoryChart"></canvas>
+    </div>
+
+    <div class="chart-box">
+        <h3>Priority Analysis</h3>
+        <canvas id="priorityChart"></canvas>
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+{% endblock %}

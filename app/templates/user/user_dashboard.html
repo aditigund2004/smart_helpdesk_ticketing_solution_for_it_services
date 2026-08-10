@@ -1,0 +1,119 @@
+{% extends "user/layout.html" %}
+{% block content %}
+
+<!-- Font Awesome -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<div class="dashboard-header">
+    <div>
+        <h1>User Dashboard</h1>
+        <p>Welcome back, <strong>{{ user_name }}</strong></p>
+    </div>
+
+    <div class="header-actions">
+       
+
+        <a href="{{ url_for('ticket.create_ticket') }}" class="btn-primary">
+            + Create Ticket
+        </a>
+    </div>
+</div>
+
+<!-- STATS -->
+<div class="stats-cards">
+
+    <div class="stat-card">
+        <div class="card-header">
+            <i class="fas fa-folder-open icon blue"></i>
+            <h3>Open Tickets</h3>
+        </div>
+        <h1>{{ open_count }}</h1>
+        <span>Awaiting response</span>
+    </div>
+
+    <div class="stat-card">
+        <div class="card-header">
+            <i class="fas fa-spinner icon orange"></i>
+            <h3>In Progress</h3>
+        </div>
+        <h1>{{ in_progress }}</h1>
+        <span>Being worked on</span>
+    </div>
+
+    <div class="stat-card">
+        <div class="card-header">
+            <i class="fas fa-check-circle icon green"></i>
+            <h3>Resolved</h3>
+        </div>
+        <h1>{{ resolved }}</h1>
+        <span>Last 30 days</span>
+    </div>
+
+</div>
+ 
+<!-- RECENT TICKETS -->
+<div class="panel">
+    <h3 class="panel-title">📄 Recent Tickets</h3>
+
+    {% for t in tickets %}
+    <div class="ticket-item {{ t.status|lower }} {% if t.sla_breached %}sla-breach{% endif %}">
+
+        <strong>{{ t.ticket_number }}</strong> {{ t.title }}
+
+        <div class="meta">
+            <span>{{ t.created_at.strftime('%Y-%m-%d') }}</span>
+
+            <div class="badges">
+                <span class="badge {{ t.status|lower }}">{{ t.status }}</span>
+                <span class="badge {{ t.priority|lower }}">Priority: {{ t.priority }}</span>
+            </div>
+        </div>
+
+        {% if t.sla_breached %}
+        <div class="sla-warning">⚠ SLA Breached - Immediate action required</div>
+        {% endif %}
+
+        {% if t.escalated %}
+        <div class="escalated-warning">
+            🚨 Escalated to higher authority
+        </div>
+        {% endif %}
+
+        <div class="ticket-actions">
+            <a href="{{ url_for('ticket.ticket_detail_module', ticket_id=t.id) }}"
+               class="btn-secondary">View</a>
+
+            <form method="POST"
+                  action="{{ url_for('ticket.delete_ticket_route', ticket_id=t.id) }}">
+                <button type="submit" class="btn-danger"
+                        onclick="return confirm('Delete this ticket?')">
+                    Delete
+                </button>
+            </form>
+        </div>
+
+    </div>
+    {% endfor %}
+
+</div>
+
+<!-- QUICK LINKS -->
+<div class="panel">
+    <h3 class="panel-title">Quick Links</h3>
+
+    <div class="quick-links">
+        <a href="{{ url_for('kb.knowledge_base') }}">📘 Knowledge Base</a>
+        <a href="{{ url_for('kb.knowledge_base') }}">❓ FAQs</a>
+        <a href="{{ url_for('ticket.create_ticket') }}">📞 Contact Support</a>
+        <a href="#">⚙ System Status</a>
+    </div>
+</div>
+
+<!-- JS -->
+<script>
+function toggleDarkMode() {
+    document.body.classList.toggle("dark");
+}
+</script>
+
+{% endblock %}

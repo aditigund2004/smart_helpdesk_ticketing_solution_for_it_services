@@ -1,0 +1,193 @@
+Smart Helpdesk Ticketing Solution - Domain Data
+
+User Management:
+- Users can register using email, username, and password.
+- Login is supported using email and password.
+- Password reset is available via OTP verification.
+- Users can update their profile details.
+- Role-based access is implemented (User, Agent, Admin).
+
+Ticket Management:
+- Users can create support tickets with title, description, and category.
+- Each ticket is assigned a unique ticket ID.
+- Tickets can have statuses such as Open, In Progress, Resolved, and Closed.
+- Users can attach files/screenshots to tickets.
+- Users can view ticket history and status updates.
+
+Admin Features:
+- Admin can manage users (create, update, delete).
+- Admin can assign tickets to support agents.
+- Admin can monitor all tickets in the system.
+- Admin can configure ticket categories and priorities.
+- Admin can generate reports on ticket performance.
+
+Agent Features:
+- Agents can view assigned tickets.
+- Agents can update ticket status.
+- Agents can respond to user queries.
+- Agents can add internal notes to tickets.
+
+AI/ML Features:
+- System can automatically categorize tickets using NLP.
+- AI suggests possible solutions based on previous tickets.
+- Chatbot provides instant responses to common queries.
+- Semantic similarity is used to match similar issues.
+- Priority of tickets can be predicted using ML models.
+
+Notifications:
+- Email notifications are sent on ticket creation and updates.
+- Users receive alerts when ticket status changes.
+- Admin gets notifications for high-priority tickets.
+
+Knowledge Base:
+- System maintains a repository of FAQs and solutions.
+- Users can search for solutions before creating tickets.
+- AI suggests relevant knowledge base articles.
+
+Security:
+- Authentication is handled using JWT tokens.
+- Passwords are securely hashed.
+- Role-based authorization is enforced.
+
+Reports & Analytics:
+- System tracks resolution time of tickets.
+- Dashboard shows number of open, closed, and pending tickets.
+- Performance metrics for agents are available.
+
+System Integration:
+- Can integrate with email systems for ticket creation.
+- API support for third-party integrations.
+
+Audit & Logs:
+- All actions are logged for tracking.
+- Admin can view system activity logs.
+
+
+SMART HELPDESK TICKETING SOLUTION – DOMAIN DATA
+
+1. DOMAIN OVERVIEW
+The Smart Helpdesk Ticketing System is an IT service management solution designed to automate, manage, and resolve user issues efficiently. It leverages AI/ML techniques for ticket classification, prioritization, and resolution suggestions.
+
+2. KEY STAKEHOLDERS
+- End Users (Employees / Customers)
+- IT Support Team
+- System Administrators
+- Management / Supervisors
+
+3. CORE ENTITIES
+
+User:
+- user_id
+- name
+- email
+- role (user/admin/support)
+- department
+- password
+
+Ticket:
+- ticket_id
+- title
+- description
+- category
+- priority
+- status (Open, In Progress, Resolved, Closed)
+- created_at
+- updated_at
+- user_id (foreign key)
+- assigned_to (support staff)
+
+Category:
+- category_id
+- category_name (Login Issue, Network Issue, Software Issue, Hardware Issue)
+
+Priority:
+- priority_id
+- level (Low, Medium, High, Critical)
+- response_time
+
+Response:
+- response_id
+- ticket_id
+- responder_id
+- message
+- timestamp
+
+Knowledge Base:
+- kb_id
+- issue
+- solution
+- category
+
+4. FUNCTIONAL MODULES
+
+- Ticket Creation Module
+  Users can create tickets by submitting issues.
+
+- Ticket Classification Module
+  Uses AI/ML to categorize tickets automatically.
+
+- Ticket Assignment Module
+  Assigns tickets to appropriate support staff.
+
+- Priority Management Module
+  Sets ticket urgency based on keywords or rules.
+
+- Resolution Suggestion Module
+  Suggests solutions using knowledge base or AI.
+
+- Reporting & Analytics Module
+  Generates reports on ticket status and performance.
+
+5. WORKFLOW
+
+1. User raises a ticket
+2. System preprocesses text (tokenization, stopword removal)
+3. AI model classifies category and priority
+4. Ticket assigned to support staff
+5. Support staff responds/resolves issue
+6. User receives updates
+7. Ticket is closed after resolution
+
+6. TECHNOLOGIES USED
+
+Frontend:
+- HTML, CSS, JavaScript, React (optional)
+
+Backend:
+- Python Flask / Django
+
+Database:
+- MySQL / PostgreSQL / MongoDB
+
+AI/ML:
+- NLP (Natural Language Processing)
+- TF-IDF / Sentence Transformers
+- Cosine Similarity
+
+7. DATA SOURCES
+
+- Historical ticket data
+- User input queries
+- Predefined knowledge base
+
+8. NON-FUNCTIONAL REQUIREMENTS
+
+- Scalability
+- Security (Authentication & Authorization)
+- Reliability
+- Performance optimization
+- Data privacy
+
+9. USE CASES
+
+- User submits a ticket
+- Admin manages users
+- Support resolves tickets
+- System auto-suggests solutions
+
+10. FUTURE ENHANCEMENTS
+
+- Chatbot integration
+- Voice-based ticketing
+- Predictive issue detection
+- Automated resolution system

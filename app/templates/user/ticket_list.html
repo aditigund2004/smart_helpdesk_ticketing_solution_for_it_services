@@ -1,0 +1,123 @@
+{% extends "user/layout.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/view_tickets.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="ticket-page">
+
+    <!-- HEADER -->
+    <div class="page-header">
+        <h2>TICKET MANAGEMENT SCREEN</h2>
+        <p>View and manage all support tickets</p>
+    </div>
+
+    <!-- FILTER SECTION -->
+    <div class="filter-card">
+
+        <div class="filter-top">
+            <input type="text" placeholder="Search by ID, user, or description...">
+        </div>
+
+        <div class="filter-grid">
+            <select>
+                <option>All Statuses</option>
+                <option>Open</option>
+                <option>In Progress</option>
+                <option>Resolved</option>
+            </select>
+
+            <select>
+                <option>All Priorities</option>
+                <option>Low</option>
+                <option>Medium</option>
+                <option>High</option>
+                <option>Critical</option>
+            </select>
+
+            <select>
+                <option>All Categories</option>
+                <option>Hardware</option>
+                <option>Software</option>
+                <option>Network</option>
+            </select>
+
+            <select>
+                <option>All Technicians</option>
+                <option>Sarah J.</option>
+                <option>Mike C.</option>
+                <option>Emma D.</option>
+            </select>
+
+            <select>
+                <option>Last 7 days</option>
+                <option>Last 30 days</option>
+                <option>This Month</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button class="btn-primary">FILTER</button>
+            <button class="btn-secondary">RESET</button>
+        </div>
+    </div>
+
+    <!-- TABLE HEADER INFO -->
+    <div class="table-info">
+        <span>Showing 1-15 of 247 tickets</span>
+        <button class="btn-export">EXPORT</button>
+    </div>
+
+    <!-- TABLE -->
+    <div class="table-wrapper">
+        <table>
+         <tbody>
+{% for ticket in tickets %}
+<tr>
+    <td>
+        <a href="{{ url_for('user.ticket_detail', ticket_id=ticket.id) }}" class="ticket-link">
+            {{ ticket.id }}
+        </a>
+    </td>
+
+    <td>{{ ticket.user }}</td>
+    <td>{{ ticket.subject }}</td>
+    <td>{{ ticket.category }}</td>
+
+    <td class="priority {{ ticket.priority|lower }}">
+        {{ ticket.priority }}
+    </td>
+
+    <td class="status {{ ticket.status|lower|replace(' ', '-') }}">
+        {{ ticket.status }}
+    </td>
+
+    <td>{{ ticket.assigned }}</td>
+    <td>{{ ticket.created }}</td>
+    <td>{{ ticket.sla }}</td>
+</tr>
+{% endfor %}
+</tbody>
+
+            </tbody>
+        </table>
+    </div>
+
+    <!-- PAGINATION -->
+    <div class="pagination">
+        <button class="btn-secondary">PREVIOUS</button>
+        <div class="pages">
+            <span class="active-page">1</span>
+            <span>2</span>
+            <span>3</span>
+            <span>...</span>
+            <span>17</span>
+        </div>
+        <button class="btn-secondary">NEXT</button>
+    </div>
+
+</div>
+
+{% endblock %}

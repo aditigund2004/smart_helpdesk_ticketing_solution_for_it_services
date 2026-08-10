@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Panel</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<!-- ===== HEADER ===== -->
+<div class="top-header">
+
+    <div class="project-name">Smart Helpdesk System</div>
+
+    <div class="user-profile" onclick="toggleDropdown()">
+
+        <div class="profile-icon">👤</div>
+
+        <div class="user-info">
+            <strong>{{ session.name }}</strong>
+            <small>Admin</small>
+        </div>
+
+        <div class="dropdown-menu" id="profileDropdown">
+            <a href="{{ url_for('auth.profile') }}">My Profile</a>
+            <a href="{{ url_for('admin.settings') }}">Settings</a>
+            <a href="{{ url_for('auth.logout') }}">Logout</a>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ===== MAIN ===== -->
+<div class="main-container">
+
+    <!-- ✅ ADMIN SIDEBAR -->
+    <div class="sidebar">
+        <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin.ticket_management') }}">
+            Ticket Management
+        </a>
+            
+       
+        <a href="{{ url_for('admin.knowledge_base') }}">
+        Knowledge Base
+        </a>
+           
+        <a href="{{ url_for('admin.settings') }}">Settings</a>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content-area">
+        {% block content %}{% endblock %}
+    </div>
+
+</div>
+
+</body>
+<script>
+function toggleDropdown() {
+    let menu = document.getElementById("profileDropdown");
+    menu.classList.toggle("show");
+}
+
+window.onclick = function(event) {
+    if (!event.target.closest(".user-profile")) {
+        let dropdown = document.getElementById("profileDropdown");
+        if (dropdown) {
+            dropdown.classList.remove("show");
+        }
+    }
+};
+</script>
+</html>

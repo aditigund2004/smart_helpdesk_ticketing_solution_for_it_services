@@ -1,0 +1,84 @@
+text,category
+password reset,password
+forgot my password,password
+reset my account password,password
+vpn not connecting,vpn
+vpn access issue,vpn
+vpn timeout,vpn
+email not syncing,email
+outlook not working,email
+email issues,email
+software installation request,software
+install software,software
+need admin rights for software,software
+printer not working,hardware
+laptop screen flickering,hardware
+system overheating,hardware
+vpn not connecting,vpn
+cannot connect to vpn,vpn
+vpn login failed,vpn
+office network not working,vpn
+forgot password,password
+can't login,password
+reset my password,password
+login failed,password
+email not sending,email
+not receiving mails,email
+outlook not working,email
+mail server down,email
+software not installing,software
+access denied software,software
+application crash,software
+laptop not starting,hardware
+screen not working,hardware
+keyboard issue,hardware
+vpn not connecting,vpn
+cannot connect to vpn,vpn
+vpn connection failed,vpn
+vpn login failed,vpn
+office vpn not working,vpn
+vpn disconnected frequently,vpn
+unable to access office network,vpn
+vpn error showing,vpn
+vpn stuck on connecting,vpn
+secure network not working,vpn
+forgot password,password
+reset my password,password
+cannot login,password
+login failed,password
+password not working,password
+account locked,password
+unable to login,password
+wrong password error,password
+need password reset,password
+signin issue,password
+email not sending,email
+email not receiving,email
+outlook not working,email
+mail server down,email
+unable to send email,email
+unable to receive emails,email
+email login failed,email
+mailbox full issue,email
+email sync issue,email
+email stuck in outbox,email
+software not installing,software
+cannot install software,software
+application installation failed,software
+software access denied,software
+need software installation,software
+software not opening,software
+application crash,software
+software update failed,software
+permission denied software,software
+software license issue,software
+laptop not starting,hardware
+computer not turning on,hardware
+screen not working,hardware
+keyboard not working,hardware
+mouse not working,hardware
+hardware issue,hardware
+device overheating,hardware
+battery not charging,hardware
+system hanging,hardware
+blue screen error,hardware

@@ -1,0 +1,1 @@
+console.log("Ticket page loaded");

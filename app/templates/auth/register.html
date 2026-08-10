@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Helpdesk | Register</title>
+    <link rel="stylesheet" href="/static/css/auth.css">
+</head>
+<body>
+
+    <div class="left-panel">
+    <h1>Join Smart Helpdesk</h1>
+    <p>
+        Create your account and start managing IT issues
+        with smart AI automation.
+    </p>
+</div>
+<div class="right-panel">
+    <div class="card">
+         <h2>Create Account</h2>
+      
+
+        <!-- FLASH MESSAGES -->
+        {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div class="flash">
+                {% for message in messages %}
+                    <p>{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% endwith %}
+        <!-- REGISTER FORM -->
+        <form method="POST" action="{{ url_for('auth.register') }}">
+
+           <div class="input-group">
+                <i class="fa fa-user"></i>
+                <input type="text" name="name" placeholder="Full Name" required>
+            </div>
+
+            <div class="input-group">
+                <i class="fa fa-envelope"></i>
+                <input type="email" name="email" placeholder="Email address" required>
+            </div>
+
+            <div class="input-group">
+                <i class="fa fa-lock"></i>
+                <input type="password" name="password" placeholder="Password" required>
+            </div>
+
+
+ <div class="input-group">
+    <i class="fa fa-users"></i>
+           <!-- ROLE -->
+<select name="role" id="role" required>
+    <option value="">Select Role</option>
+    <option value="user">User</option>
+    <option value="technician">Technician</option>
+</select>
+      </div>
+
+<div class="input-group" id="teamBox" style="display:none;">
+<i class="fa fa-sitemap"></i>
+<!-- TEAM (ONLY FOR TECHNICIAN) -->
+<select name="team" id="team">
+     <i class="fa fa-sitemap"></i>
+    <option value="">Select Team</option>
+    <option value="Hardware">Hardware</option>
+    <option value="Software">Software</option>
+    <option value="Networking">Networking</option>
+</select>
+</div>
+
+            <button type="submit">Create Account</button>
+        </form>
+
+        <p class="toggle">
+            Already have an account?
+            <a href="{{ url_for('auth.login') }}">Login</a>
+        </p>
+    </div>
+</div>
+
+<script>
+    
+const roleField = document.getElementById("role");
+const teamBox = document.getElementById("teamBox");
+
+roleField.addEventListener("change", function () {
+    if (this.value === "technician") {
+        teamBox.style.display = "block";
+    } else {
+        teamBox.style.display = "none";
+        document.getElementById("team").value = "";
+    }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Technician | Smart Helpdesk{% endblock %}</title>
+
+    <!-- COMMON CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/technician_dashboard.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+    <h2>Smart Helpdesk System</h2>
+
+    <div class="profile">
+        <span>{{ session.get('name') }}</span>
+        <small>{{ session.get('role')|capitalize }}</small>
+
+        <div class="profile-menu">
+            <a href="#">👤 My Profile</a>
+            <a href="#">⚙️ Settings</a>
+            <a href="{{ url_for('auth.logout') }}">🚪 Logout</a>
+        </div>
+    </div>
+</header>
+
+<div class="container">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <a href="{{ url_for('technician.dashboard') }}">Dashboard</a>
+
+        <a href="{{ url_for('technician.ticket_management') }}">
+            Ticket Management
+        </a>
+
+        <a href="#">Ticket Details</a>
+
+        
+        
+        <a href="{{ url_for('technician.reports') }}">Reports & Analytics</a>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="content">
+        {% block content %}
+        <!-- PAGE CONTENT GOES HERE -->
+        {% endblock %}
+    </main>
+
+</div>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,142 @@
+{% extends "admin/layout.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_settings.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="admin-container">
+
+    <h1>⚙ Settings & Admin Panel</h1>
+    <p>System configuration and management</p>
+
+    <!-- TABS -->
+    <div class="tabs">
+        <button class="tab active" onclick="openTab(event,'users')">User Management</button>
+        <button class="tab" onclick="openTab(event,'roles')">Roles</button>
+        <button class="tab" onclick="openTab(event,'categories')">Categories</button>
+        <button class="tab" onclick="openTab(event,'sla')">SLA Config</button>
+    </div>
+
+    <!-- USERS -->
+    <div id="users" class="tab-content active">
+
+        <!-- ADD USER -->
+        <form action="/admin/add-user" method="POST" class="add-user">
+            <input name="name" placeholder="Name" required>
+            <input name="email" placeholder="Email" required>
+            <input name="password" placeholder="Password" required>
+
+            <select name="role">
+                <option value="admin">Admin</option>
+                <option value="technician">IT Technician</option>
+                <option value="user">End User</option>
+            </select>
+
+            <button type="submit">Add User</button>
+        </form>
+
+        <!-- SEARCH -->
+        <input type="text" id="search" placeholder="Search users...">
+
+        <!-- TABLE -->
+        <table class="user-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.name }}</td>
+                    <td>{{ user.email }}</td>
+                    <td>
+                        <span class="role {{ user.role }}">{{ user.role }}</span>
+                    </td>
+                    <td>
+                        <a href="/admin/delete-user/{{ user.id }}" class="delete-btn">Delete</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    </div>
+
+    <!-- OTHER TABS -->
+    <div id="roles" class="tab-content">
+        <h3>Role Permissions</h3>
+        <p><b>Admin:</b> Full access</p>
+        <p><b>Technician:</b> Manage tickets</p>
+        <p><b>User:</b> Limited access</p>
+    </div>
+
+    <div id="categories" class="tab-content">
+        <h3>Category Configuration</h3>
+    </div>
+
+    <div id="sla" class="tab-content">
+
+    <h3>SLA Configuration</h3>
+
+    <form action="/admin/update-sla" method="POST">
+
+        <table class="user-table">
+            <thead>
+                <tr>
+                    <th>Priority</th>
+                    <th>First Response (Minutes)</th>
+                    <th>Resolution Time (Hours)</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for sla in sla_rules %}
+                <tr>
+                    <td>{{ sla.priority }}</td>
+
+                    <td>
+                        <input type="number"
+                               name="first_response_{{ sla.id }}"
+                               value="{{ sla.first_response_minutes }}">
+                    </td>
+
+                    <td>
+                        <input type="number"
+                               name="resolution_{{ sla.id }}"
+                               value="{{ sla.resolution_hours }}">
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <button type="submit">Update SLA</button>
+
+    </form>
+
+</div>
+
+</div>
+
+<script>
+function openTab(evt, tabId) {
+
+    let tabs = document.querySelectorAll(".tab-content");
+    let buttons = document.querySelectorAll(".tab");
+
+    tabs.forEach(tab => tab.classList.remove("active"));
+    buttons.forEach(btn => btn.classList.remove("active"));
+
+    document.getElementById(tabId).classList.add("active");
+    evt.currentTarget.classList.add("active");
+}
+</script>
+
+{% endblock %}
