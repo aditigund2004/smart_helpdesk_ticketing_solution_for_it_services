@@ -403,9 +403,41 @@ def ensure_saas_schema():
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_inv_act_invoice (billing_record_id, created_at)
         ) ENGINE=InnoDB""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS departments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            company_id INT NOT NULL,
+            name VARCHAR(100) NOT NULL,
+            description VARCHAR(255) NULL,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_company_department (company_id, name),
+            INDEX idx_department_company (company_id),
+            CONSTRAINT fk_department_company FOREIGN KEY (company_id) REFERENCES companies(id)
+        ) ENGINE=InnoDB""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS organization_invitations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            company_id INT NOT NULL,
+            email VARCHAR(190) NULL,
+            role VARCHAR(32) NOT NULL DEFAULT 'user',
+            team VARCHAR(80) NULL,
+            department VARCHAR(100) NULL,
+            token VARCHAR(96) NOT NULL UNIQUE,
+            invited_by INT NULL,
+            status VARCHAR(24) NOT NULL DEFAULT 'pending',
+            expires_at TIMESTAMP NULL,
+            accepted_by INT NULL,
+            accepted_at TIMESTAMP NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_invite_company (company_id),
+            INDEX idx_invite_token (token),
+            CONSTRAINT fk_invite_company FOREIGN KEY (company_id) REFERENCES companies(id)
+        ) ENGINE=InnoDB""")
 
         c_cols = _columns(cursor, "companies")
         company_migrations = [
+            ("email", "VARCHAR(190) NULL"),
+            ("contact_number", "VARCHAR(40) NULL"),
+            ("org_type", "VARCHAR(80) NULL"),
             ("billing_address", "TEXT NULL"),
             ("billing_state", "VARCHAR(80) NULL"),
             ("billing_gstin", "VARCHAR(24) NULL"),
@@ -491,9 +523,13 @@ def ensure_saas_schema():
             cols = _columns(cursor, table)
             if "company_id" not in cols:
                 cursor.execute(f"ALTER TABLE `{table}` ADD COLUMN company_id INT NULL, ADD INDEX idx_{table}_company (company_id)")
+            if "department" not in cols:
+                cursor.execute(f"ALTER TABLE `{table}` ADD COLUMN department VARCHAR(100) NULL")
         u_cols = _columns(cursor, "users")
         if "custom_role_key" not in u_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN custom_role_key VARCHAR(64) NULL")
+        if "status" not in u_cols:
+            cursor.execute("ALTER TABLE users ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'active'")
         # Knowledge articles are tenant data too. Keep legacy articles with the
         # legacy workspace and prevent reads across newly created workspaces.
         cursor.execute("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='knowledge_base'")
@@ -531,6 +567,15 @@ def ensure_saas_schema():
                     (tenant_id, "Software", "Software", "Applications, installation, and operating systems"),
                     (tenant_id, "Network", "Networking", "VPN, Wi-Fi, and connectivity"),
                     (tenant_id, "Access / Login", "Software", "Accounts, identity, and access requests"),
+                ])
+            cursor.execute("SELECT COUNT(*) FROM departments WHERE company_id=%s", (tenant_id,))
+            if cursor.fetchone()[0] == 0:
+                cursor.executemany("""INSERT INTO departments(company_id,name,description)
+                                    VALUES(%s,%s,%s)""", [
+                    (tenant_id, "IT Support", "General IT helpdesk and service requests"),
+                    (tenant_id, "Hardware", "Workstations, peripherals, and device provisioning"),
+                    (tenant_id, "Software", "Enterprise applications, licenses, and access"),
+                    (tenant_id, "Networking", "VPN, Wi-Fi, firewall, and connectivity"),
                 ])
         cursor.execute("UPDATE users SET company_id=%s WHERE company_id IS NULL", (company_id,))
         cursor.execute("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='knowledge_base'")
@@ -743,7 +788,7 @@ def ensure_within_plan(company_id, resource, extra=None):
     cursor.close(); connection.close()
 
 
-def create_company(name, domain, plan_id):
+def create_company(name, domain, plan_id, email=None, contact_number=None, org_type=None):
     from datetime import date
     connection = get_connection()
     cursor = connection.cursor()
@@ -752,7 +797,10 @@ def create_company(name, domain, plan_id):
     if cursor.fetchone()[0]:
         cursor.close(); connection.close()
         raise ValueError("An organization with this name already exists.")
-    cursor.execute("INSERT INTO companies(name,slug,domain) VALUES(%s,%s,%s)", (name, slug, domain or None))
+    cursor.execute(
+        "INSERT INTO companies(name,slug,domain,email,contact_number,org_type) VALUES(%s,%s,%s,%s,%s,%s)",
+        (name, slug, (domain or None), (email or None), (contact_number or None), (org_type or None)),
+    )
     company_id = cursor.lastrowid
     cursor.execute("INSERT INTO subscriptions(company_id,plan_id,status,starts_on) VALUES(%s,%s,'trialing',%s)",
                    (company_id, plan_id, date.today()))
@@ -770,6 +818,13 @@ def create_company(name, domain, plan_id):
         (company_id, "Software", "Software", "Applications, installation, and operating systems"),
         (company_id, "Network", "Networking", "VPN, Wi-Fi, and connectivity"),
         (company_id, "Access / Login", "Software", "Accounts, identity, and access requests"),
+    ])
+    cursor.executemany("""INSERT INTO departments(company_id,name,description)
+                         VALUES(%s,%s,%s)""", [
+        (company_id, "IT Support", "General IT helpdesk and service requests"),
+        (company_id, "Hardware", "Workstations, peripherals, and device provisioning"),
+        (company_id, "Software", "Enterprise applications, licenses, and access"),
+        (company_id, "Networking", "VPN, Wi-Fi, firewall, and connectivity"),
     ])
     cursor.execute("""SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
                      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sla_rules'""")
@@ -1726,7 +1781,10 @@ def list_global_activity(limit=150):
     return events[:limit]
 
 
-def update_company(company_id, name, domain, status):
+_UNSET = object()
+
+
+def update_company(company_id, name, domain, status, email=_UNSET, contact_number=_UNSET, org_type=_UNSET):
     if status not in ("active", "suspended", "pending", "rejected"):
         raise ValueError("Invalid organization status.")
     connection = get_connection(); cursor = connection.cursor()
@@ -1735,8 +1793,19 @@ def update_company(company_id, name, domain, status):
     if cursor.fetchone()[0]:
         cursor.close(); connection.close()
         raise ValueError("Another organization already uses this name.")
-    cursor.execute("UPDATE companies SET name=%s, slug=%s, domain=%s, status=%s WHERE id=%s",
-                   (name, slug, domain or None, status, company_id))
+    fields = ["name=%s", "slug=%s", "domain=%s", "status=%s"]
+    values = [name, slug, domain or None, status]
+    if email is not _UNSET:
+        fields.append("email=%s")
+        values.append(email or None)
+    if contact_number is not _UNSET:
+        fields.append("contact_number=%s")
+        values.append(contact_number or None)
+    if org_type is not _UNSET:
+        fields.append("org_type=%s")
+        values.append(org_type or None)
+    values.append(company_id)
+    cursor.execute(f"UPDATE companies SET {', '.join(fields)} WHERE id=%s", tuple(values))
     connection.commit(); cursor.close(); connection.close()
 
 
@@ -1757,6 +1826,8 @@ def delete_company(company_id):
     cursor.execute("DELETE FROM billing_records WHERE company_id=%s", (company_id,))
     cursor.execute("DELETE FROM subscriptions WHERE company_id=%s", (company_id,))
     cursor.execute("DELETE FROM ticket_categories WHERE company_id=%s", (company_id,))
+    cursor.execute("DELETE FROM departments WHERE company_id=%s", (company_id,))
+    cursor.execute("DELETE FROM organization_invitations WHERE company_id=%s", (company_id,))
     cursor.execute("DELETE FROM companies WHERE id=%s", (company_id,))
     connection.commit(); cursor.close(); connection.close()
 
@@ -2813,3 +2884,136 @@ def assign_user_role(user_id, target_role_key, acting_company_id=None, allow_sup
     cursor.execute("UPDATE users SET role=%s, custom_role_key=%s WHERE id=%s", (new_base, custom_key, user_id))
     connection.commit(); cursor.close(); connection.close()
     return usr, role
+
+
+# ==================== DEPARTMENTS, INVITATIONS & USER APPROVALS ====================
+
+def list_departments(company_id, include_inactive=False):
+    connection = get_connection(); cursor = connection.cursor(dictionary=True)
+    query = "SELECT * FROM departments WHERE company_id=%s"
+    if not include_inactive:
+        query += " AND is_active=1"
+    query += " ORDER BY name"
+    cursor.execute(query, (company_id,))
+    rows = cursor.fetchall()
+    cursor.close(); connection.close()
+    return rows
+
+
+def add_department(company_id, name, description=None):
+    clean = (name or "").strip()
+    if not clean:
+        raise ValueError("Department name is required.")
+    connection = get_connection(); cursor = connection.cursor()
+    cursor.execute("SELECT id FROM departments WHERE company_id=%s AND LOWER(name)=LOWER(%s)", (company_id, clean))
+    if cursor.fetchone():
+        cursor.close(); connection.close()
+        raise ValueError("Department already exists in this organization.")
+    cursor.execute(
+        "INSERT INTO departments(company_id, name, description) VALUES(%s, %s, %s)",
+        (company_id, clean, (description or "").strip() or None),
+    )
+    dept_id = cursor.lastrowid
+    connection.commit(); cursor.close(); connection.close()
+    return dept_id
+
+
+def deactivate_department(company_id, department_id):
+    connection = get_connection(); cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE departments SET is_active=0 WHERE company_id=%s AND id=%s",
+        (company_id, department_id),
+    )
+    connection.commit(); cursor.close(); connection.close()
+
+
+def create_invitation(company_id, email=None, role="user", team=None, department=None, invited_by=None, expires_days=7):
+    import secrets
+    from datetime import timedelta
+    clean_role = (role or "user").strip().lower()
+    if clean_role not in ("user", "technician", "company_admin"):
+        raise ValueError("Invalid invitation role.")
+    clean_email = (email or "").strip().lower() or None
+    token = secrets.token_urlsafe(24)
+    expires_at = datetime.now() + timedelta(days=max(1, int(expires_days or 7)))
+    connection = get_connection(); cursor = connection.cursor()
+    cursor.execute(
+        """INSERT INTO organization_invitations
+           (company_id, email, role, team, department, token, invited_by, status, expires_at)
+           VALUES(%s, %s, %s, %s, %s, %s, %s, 'pending', %s)""",
+        (company_id, clean_email, clean_role, (team or None), (department or None), token, invited_by, expires_at),
+    )
+    inv_id = cursor.lastrowid
+    connection.commit(); cursor.close(); connection.close()
+    return {"id": inv_id, "token": token, "company_id": company_id, "email": clean_email, "role": clean_role, "expires_at": expires_at}
+
+
+def list_invitations(company_id):
+    connection = get_connection(); cursor = connection.cursor(dictionary=True)
+    cursor.execute(
+        """SELECT i.*, u.name AS invited_by_name
+           FROM organization_invitations i
+           LEFT JOIN users u ON u.id = i.invited_by
+           WHERE i.company_id=%s
+           ORDER BY i.created_at DESC""",
+        (company_id,),
+    )
+    rows = cursor.fetchall()
+    cursor.close(); connection.close()
+    return rows
+
+
+def get_invitation_by_token(token):
+    clean = (token or "").strip()
+    if not clean:
+        return None
+    connection = get_connection(); cursor = connection.cursor(dictionary=True)
+    cursor.execute(
+        """SELECT i.*, c.name AS company_name, c.status AS company_status, c.domain AS company_domain,
+                  c.org_type AS company_org_type
+           FROM organization_invitations i
+           JOIN companies c ON c.id = i.company_id
+           WHERE i.token=%s LIMIT 1""",
+        (clean,),
+    )
+    row = cursor.fetchone()
+    cursor.close(); connection.close()
+    return row
+
+
+def mark_invitation_accepted(invite_id, user_id):
+    connection = get_connection(); cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE organization_invitations SET status='accepted', accepted_by=%s, accepted_at=NOW() WHERE id=%s",
+        (user_id, invite_id),
+    )
+    connection.commit(); cursor.close(); connection.close()
+
+
+def revoke_invitation(company_id, invite_id):
+    connection = get_connection(); cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE organization_invitations SET status='revoked' WHERE company_id=%s AND id=%s AND status='pending'",
+        (company_id, invite_id),
+    )
+    changed = cursor.rowcount
+    connection.commit(); cursor.close(); connection.close()
+    return changed > 0
+
+
+def update_company_user_status(company_id, user_id, status):
+    clean_status = (status or "").strip().lower()
+    if clean_status not in ("active", "suspended", "pending", "rejected"):
+        raise ValueError("Invalid user status.")
+    connection = get_connection(); cursor = connection.cursor(dictionary=True)
+    cursor.execute("SELECT id, name, email, role, status, company_id FROM users WHERE id=%s", (user_id,))
+    usr = cursor.fetchone()
+    if not usr:
+        cursor.close(); connection.close()
+        raise ValueError("User not found.")
+    if usr.get("company_id") != company_id or (usr.get("role") or "").lower() == "super_admin":
+        cursor.close(); connection.close()
+        raise ValueError("You can only manage users within your own organization.")
+    cursor.execute("UPDATE users SET status=%s WHERE id=%s AND company_id=%s", (clean_status, user_id, company_id))
+    connection.commit(); cursor.close(); connection.close()
+    return usr

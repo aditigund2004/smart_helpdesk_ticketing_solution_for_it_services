@@ -84,6 +84,7 @@ export default function SaasCompaniesPage() {
             <thead>
               <tr>
                 <th>Organization Name</th>
+                <th>Type &amp; Contact</th>
                 <th>Plan</th>
                 <th>Members</th>
                 <th>Status</th>
@@ -93,9 +94,9 @@ export default function SaasCompaniesPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6} className="empty-state">Loading organizations...</td></tr>
+                <tr><td colSpan={7} className="empty-state">Loading organizations...</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={6} className="empty-state">No registered organizations found.</td></tr>
+                <tr><td colSpan={7} className="empty-state">No registered organizations found.</td></tr>
               ) : (
                 filtered.map((c) => (
                   <tr key={c.id}>
@@ -107,6 +108,10 @@ export default function SaasCompaniesPage() {
                           {c.domain && <div className="muted-cell">@{c.domain}</div>}
                         </div>
                       </div>
+                    </td>
+                    <td>
+                      <div><strong>{c.org_type || 'General'}</strong></div>
+                      <div className="muted-cell">{c.email || '—'}{c.contact_number ? ` · ${c.contact_number}` : ''}</div>
                     </td>
                     <td><span className="badge-pill">{c.plan_name || 'Standard'}</span></td>
                     <td><strong>{c.user_count ?? c.member_count ?? 0}</strong></td>

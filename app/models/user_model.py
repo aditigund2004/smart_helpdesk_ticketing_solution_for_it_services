@@ -12,7 +12,7 @@ def get_connection():
         database=Config.MYSQL_DB,
     )
 
-def create_user(name, email, password, role, team=None, company_id=None):
+def create_user(name, email, password, role, team=None, company_id=None, status="active", department=None):
     connection = get_connection()
     cursor = connection.cursor()
     if company_id is None and role != "super_admin" and has_request_context():
@@ -30,17 +30,38 @@ def create_user(name, email, password, role, team=None, company_id=None):
             raise
     query = "INSERT INTO users (name, email, password, role, team, company_id) VALUES (%s, %s, %s, %s, %s, %s)"
     cursor.execute(query, (name, email, password, role, team, company_id))
+    user_id = cursor.lastrowid
+    if (status and status != "active") or department is not None:
+        updates = []
+        vals = []
+        if status and status != "active":
+            updates.append("status=%s")
+            vals.append(status)
+        if department is not None:
+            updates.append("department=%s")
+            vals.append(department or None)
+        vals.append(user_id)
+        cursor.execute(f"UPDATE users SET {', '.join(updates)} WHERE id=%s", tuple(vals))
     connection.commit()
     cursor.close()
     connection.close()
+    return user_id
 
 
-def update_user(user_id, name, email):
+def update_user(user_id, name, email, department=None, team=None):
     connection = get_connection()
     cursor = connection.cursor()
 
-    query = "UPDATE users SET name=%s, email=%s WHERE id=%s"
-    args = [name, email, user_id]
+    fields = ["name=%s", "email=%s"]
+    args = [name, email]
+    if department is not None:
+        fields.append("department=%s")
+        args.append(department or None)
+    if team is not None:
+        fields.append("team=%s")
+        args.append(team or None)
+    query = f"UPDATE users SET {', '.join(fields)} WHERE id=%s"
+    args.append(user_id)
     if has_request_context() and session.get("role") != "super_admin":
         query += " AND company_id=%s"
         args.append(session.get("company_id"))

@@ -41,6 +41,9 @@ def create_ticket(data):
         data["resolution_due"],
         company_id
     ))
+    ticket_id = cursor.lastrowid
+    if data.get("department"):
+        cursor.execute("UPDATE tickets SET department=%s WHERE id=%s", (data.get("department"), ticket_id))
 
     connection.commit()
 

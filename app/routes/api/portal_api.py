@@ -6,7 +6,7 @@ from flask import current_app, request, session
 from werkzeug.utils import secure_filename
 
 from app.ai.ai_classifier import detect_intent
-from app.models.saas_model import ensure_within_plan, list_categories
+from app.models.saas_model import ensure_within_plan, list_categories, list_departments
 from app.models.ticket_model import (
     add_comment,
     bulk_update_tickets_status,
@@ -122,6 +122,7 @@ def api_ticket_meta():
     att_cfg = get_feature_config("file_attachments")
     return api_ok({
         "categories": list_categories(cid),
+        "departments": list_departments(cid),
         "ticket_config": tkt_cfg,
         "attachment_config": att_cfg,
     })
@@ -238,6 +239,7 @@ def api_create_ticket():
         "title": title,
         "category": form.get("category"),
         "subcategory": form.get("subcategory"),
+        "department": (form.get("department") or "").strip() or None,
         "description": description_text,
         "priority": priority_val,
         "attachments": ",".join(saved_files),
