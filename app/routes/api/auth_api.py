@@ -1,4 +1,5 @@
 """REST API endpoints for authentication, session bootstrap, profile, and password recovery."""
+from datetime import datetime
 import random
 import re
 from flask import request, session
@@ -7,13 +8,17 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import mail
 from app.models.saas_model import (
+    create_company,
     ensure_saas_schema,
     ensure_within_plan,
     finish_impersonation_session,
     get_company,
+    get_invitation_by_token,
     list_announcements,
     list_companies,
+    list_plans,
     log_saas_event,
+    mark_invitation_accepted,
     mark_logout_activity,
     platform_setting,
     record_login_activity,
@@ -150,11 +155,43 @@ def api_auth_me():
 def api_public_companies():
     ensure_saas_schema()
     companies = [
-        {"id": c["id"], "name": c["name"], "domain": (c.get("domain") or "").lstrip("@").lower().strip()}
+        {
+            "id": c["id"],
+            "name": c["name"],
+            "domain": (c.get("domain") or "").lstrip("@").lower().strip(),
+            "org_type": c.get("org_type") or "",
+        }
         for c in list_companies()
         if _is_valid_company(c)
     ]
     return api_ok({"companies": companies})
+
+
+@api_bp.route("/auth/invitations/<token>", methods=["GET"])
+def api_validate_invitation(token):
+    ensure_saas_schema()
+    inv = get_invitation_by_token(token)
+    if not inv:
+        return api_error("Invitation link is invalid or not found.", 404)
+    if (inv.get("status") or "").lower() != "pending":
+        return api_error("This invitation has already been used or revoked.", 400)
+    expires_at = inv.get("expires_at")
+    if expires_at and isinstance(expires_at, datetime) and expires_at < datetime.now():
+        return api_error("This invitation has expired.", 400)
+    if (inv.get("company_status") or "").lower() != "active":
+        return api_error("This organization is currently unavailable.", 403)
+    return api_ok({
+        "invitation": {
+            "token": inv["token"],
+            "company_id": inv["company_id"],
+            "company_name": inv.get("company_name"),
+            "company_org_type": inv.get("company_org_type") or "",
+            "company_domain": (inv.get("company_domain") or "").lstrip("@").lower().strip(),
+            "email": inv.get("email") or "",
+            "role": inv.get("role") or "user",
+            "department": inv.get("department") or "",
+        }
+    })
 
 
 @api_bp.route("/auth/login", methods=["POST"])
@@ -176,7 +213,12 @@ def api_auth_login():
     stored_role = "company_admin" if user["role"] == "admin" else user["role"]
     role = (stored_role or "").strip().lower()
 
-    if (user.get("status") or "active").lower() not in ("active", "enabled"):
+    user_status = (user.get("status") or "active").lower()
+    if user_status == "pending":
+        return api_error("Your account is pending approval from your Organization Admin.", 403)
+    if user_status == "rejected":
+        return api_error("Your registration request was declined by the Organization Admin.", 403)
+    if user_status not in ("active", "enabled"):
         return api_error("This account is disabled. Contact your administrator.", 403)
 
     if user.get("company_id"):
@@ -211,15 +253,111 @@ def api_auth_login():
     return api_ok(ctx)
 
 
+@api_bp.route("/auth/register-organization", methods=["POST"])
+def api_auth_register_organization():
+    ensure_saas_schema()
+    body = request.get_json(silent=True) or {}
+    name = (body.get("name") or "").strip()
+    email = (body.get("email") or "").strip().lower()
+    password = body.get("password") or ""
+    org_name = (body.get("org_name") or "").strip()
+    org_email = (body.get("org_email") or "").strip().lower()
+    contact_number = (body.get("contact_number") or "").strip()
+    org_type = (body.get("org_type") or "").strip()
+    domain = (body.get("domain") or "").strip().lower().lstrip("@")
+
+    if not all((name, email, password, org_name, org_email, contact_number, org_type)):
+        return api_error(
+            "Please complete your account details and all organization details (Name, Email, Contact Number, Type).",
+            400,
+        )
+    if not re.match(EMAIL_REGEX, email):
+        return api_error("Invalid account email format.", 400)
+    if not re.match(EMAIL_REGEX, org_email):
+        return api_error("Invalid organization email format.", 400)
+
+    try:
+        sec_cfg = get_feature_config("security_organization")
+    except Exception:
+        sec_cfg = {}
+    min_pw_len = max(6, int(sec_cfg.get("min_password_length") or 6))
+    if len(password) < min_pw_len:
+        return api_error(f"Password must be at least {min_pw_len} characters.", 400)
+
+    if get_user_by_email(email):
+        return api_error("Email already registered.", 409)
+
+    plans = list_plans(active_only=True) or list_plans()
+    if not plans:
+        return api_error("No subscription plans are configured yet.", 500)
+    starter = next((p for p in plans if (p.get("code") or "").lower() == "starter"), plans[0])
+    plan_id = starter["id"]
+
+    try:
+        company_id = create_company(
+            org_name,
+            domain,
+            plan_id,
+            email=org_email,
+            contact_number=contact_number,
+            org_type=org_type,
+        )
+        admin_id = create_user(
+            name,
+            email,
+            generate_password_hash(password),
+            "company_admin",
+            None,
+            company_id=company_id,
+            status="active",
+        )
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+
+    session.clear()
+    session["user_id"] = admin_id
+    session["name"] = name
+    session["role"] = "company_admin"
+    session["custom_role_key"] = None
+    session["company_id"] = company_id
+
+    try:
+        log_saas_event(
+            admin_id,
+            name,
+            email,
+            f"Self-registered new organization: {org_name}",
+            category="organization",
+            target_type="company",
+            target_id=company_id,
+            details=f"Type: {org_type}, Contact: {contact_number}",
+            ip_address=request.remote_addr,
+        )
+        client_ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "127.0.0.1").split(",")[0].strip()[:64]
+        session["login_activity_id"] = record_login_activity(
+            admin_id, name, email, "company_admin", company_id, client_ip, user_status="active"
+        )
+    except Exception:
+        pass
+
+    ctx = _build_session_context()
+    ctx["redirect_to"] = "/admin/dashboard"
+    ctx["company"] = get_company(company_id)
+    ctx["message"] = f"Organization '{org_name}' created. Welcome to your Organization Admin dashboard!"
+    return api_ok(ctx, 201)
+
+
 @api_bp.route("/auth/register", methods=["POST"])
 def api_auth_register():
     ensure_saas_schema()
     body = request.get_json(silent=True) or {}
     name = (body.get("name") or "").strip()
-    email = (body.get("email") or "").strip()
+    email = (body.get("email") or "").strip().lower()
     password = body.get("password") or ""
     role = (body.get("role") or "user").strip().lower()
-    if role != "user":
+    invite_token = (body.get("invite_token") or "").strip()
+    department = (body.get("department") or "").strip() or None
+    if role != "user" and not invite_token:
         return api_error("Employee accounts are created by your Company Admin. Sign in if you already have an account.", 400)
 
     if not name or not email or not password:
@@ -228,20 +366,41 @@ def api_auth_register():
         return api_error("Invalid email format", 400)
 
     email_domain = email.rsplit("@", 1)[-1].lower().strip()
-    raw_cid = body.get("company_id")
-    company_id = int(raw_cid) if str(raw_cid or "").isdigit() else None
-    company = get_company(company_id) if company_id else None
+    invitation = None
+    team = None
 
-    if not company:
-        for candidate in list_companies():
-            cand_domain = (candidate.get("domain") or "").lower().lstrip("@").strip()
-            if cand_domain and cand_domain == email_domain and _is_valid_company(candidate):
-                company = candidate
-                company_id = candidate["id"]
-                break
+    if invite_token:
+        invitation = get_invitation_by_token(invite_token)
+        if not invitation:
+            return api_error("Invitation token is invalid or not found.", 400)
+        if (invitation.get("status") or "").lower() != "pending":
+            return api_error("This invitation has already been used or revoked.", 400)
+        expires_at = invitation.get("expires_at")
+        if expires_at and isinstance(expires_at, datetime) and expires_at < datetime.now():
+            return api_error("This invitation has expired.", 400)
+        if invitation.get("email") and invitation["email"].lower().strip() != email:
+            return api_error("This invitation was issued for a different email address.", 400)
+        company_id = invitation["company_id"]
+        company = get_company(company_id)
+        invited_role = (invitation.get("role") or "user").lower()
+        role = invited_role if invited_role in ("user", "technician", "company_admin") else "user"
+        team = invitation.get("team")
+        department = department or invitation.get("department")
+    else:
+        raw_cid = body.get("company_id")
+        company_id = int(raw_cid) if str(raw_cid or "").isdigit() else None
+        company = get_company(company_id) if company_id else None
+
+        if not company:
+            for candidate in list_companies():
+                cand_domain = (candidate.get("domain") or "").lower().lstrip("@").strip()
+                if cand_domain and cand_domain == email_domain and _is_valid_company(candidate):
+                    company = candidate
+                    company_id = candidate["id"]
+                    break
 
     if not _is_valid_company(company):
-        return api_error("Please select a valid, active organization to create an account.", 400)
+        return api_error("Please select an existing organization or provide a valid organization invitation.", 400)
 
     existing_user = get_user_by_email(email)
     try:
@@ -249,13 +408,17 @@ def api_auth_register():
     except Exception:
         sec_cfg = {}
 
-    domain = (company.get("domain") or "").lower().lstrip("@").strip()
-    if sec_cfg.get("enforce_domain_signup", True) and domain and email_domain != domain:
-        return api_error(f"Use your organization's @{domain} email address to join this workspace.", 400)
+    if not invitation:
+        domain = (company.get("domain") or "").lower().lstrip("@").strip()
+        if sec_cfg.get("enforce_domain_signup", True) and domain and email_domain != domain:
+            return api_error(f"Use your organization's @{domain} email address to join this workspace.", 400)
 
     try:
         ensure_within_plan(company["id"], "seats")
-        ensure_within_plan(company["id"], "employees")
+        if role == "user":
+            ensure_within_plan(company["id"], "employees")
+        elif role == "technician":
+            ensure_within_plan(company["id"], "technicians")
     except ValueError as exc:
         return api_error(str(exc), 400)
 
@@ -265,8 +428,28 @@ def api_auth_register():
     if existing_user:
         return api_error("Email already registered", 409)
 
-    create_user(name, email, generate_password_hash(password), role, None, company_id=company["id"])
-    return api_ok({"message": "Account created successfully. Please sign in."}, 201)
+    initial_status = "active" if invitation else "pending"
+    user_id = create_user(
+        name,
+        email,
+        generate_password_hash(password),
+        role,
+        team,
+        company_id=company["id"],
+        status=initial_status,
+        department=department,
+    )
+    if invitation:
+        mark_invitation_accepted(invitation["id"], user_id)
+        return api_ok({
+            "message": f"Account created for {company['name']} via invitation. Please sign in.",
+            "pending_approval": False,
+        }, 201)
+
+    return api_ok({
+        "message": f"Registration submitted for {company['name']}. Your Organization Admin must approve your account before you can sign in.",
+        "pending_approval": True,
+    }, 201)
 
 
 @api_bp.route("/auth/logout", methods=["POST"])

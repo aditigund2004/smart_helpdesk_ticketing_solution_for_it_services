@@ -233,6 +233,9 @@ def api_saas_companies():
         body = request.get_json(silent=True) or {}
         name = (body.get("name") or "").strip()
         domain = (body.get("domain") or "").strip()
+        email_org = (body.get("email") or "").strip().lower() or None
+        contact_number = (body.get("contact_number") or "").strip() or None
+        org_type = (body.get("org_type") or "").strip() or None
         admin_name = (body.get("admin_name") or "").strip()
         email = (body.get("admin_email") or "").strip().lower()
         password = body.get("admin_password") or ""
@@ -242,7 +245,10 @@ def api_saas_companies():
         if get_user_by_email(email):
             return api_error("That administrator email already has an account.", 409)
         try:
-            company_id = create_company(name, domain, plan_id)
+            company_id = create_company(
+                name, domain, plan_id,
+                email=email_org, contact_number=contact_number, org_type=org_type,
+            )
             create_user(admin_name, email, generate_password_hash(password), "company_admin", company_id=company_id)
             audit_saas("Created organization", "organization", "company", company_id, f"Org: {name}, Admin: {email}")
             return api_ok({"message": "Organization and Company Admin account created.", "company_id": company_id}, 201)
@@ -278,12 +284,18 @@ def api_saas_company_detail(company_id):
         body = request.get_json(silent=True) or {}
         name = (body.get("name") or "").strip()
         domain = (body.get("domain") or "").strip()
+        email = (body.get("email") or "").strip().lower()
+        contact_number = (body.get("contact_number") or "").strip()
+        org_type = (body.get("org_type") or "").strip()
         status = (body.get("status") or "active").strip().lower()
         plan_id = int(body["plan_id"]) if str(body.get("plan_id") or "").isdigit() else None
         if not name:
             return api_error("Organization name is required.", 400)
         try:
-            update_company(company_id, name, domain, status)
+            update_company(
+                company_id, name, domain, status,
+                email=email, contact_number=contact_number, org_type=org_type,
+            )
             if plan_id:
                 sub_st = company.get("subscription_status") or "active"
                 if sub_st not in ("trialing", "active", "past_due", "suspended", "canceled", "expired"):

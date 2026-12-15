@@ -4,9 +4,24 @@ import { apiGet, apiPut } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import PortalLayout from '../../components/PortalLayout';
 
+const ORG_TYPES = [
+  'IT Services',
+  'Software & SaaS',
+  'Enterprise / Corporate',
+  'Healthcare',
+  'Finance & Banking',
+  'Education',
+  'Retail & E-Commerce',
+  'Manufacturing',
+  'Other',
+];
+
 export default function AdminCompanyPage() {
   const { addToast } = useAuth();
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
+  const [orgType, setOrgType] = useState('IT Services');
   const [domain, setDomain] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -16,6 +31,9 @@ export default function AdminCompanyPage() {
       .then((res) => {
         if (res.company) {
           setName(res.company.name || '');
+          setEmail(res.company.email || '');
+          setContactNumber(res.company.contact_number || '');
+          setOrgType(res.company.org_type || 'IT Services');
           setDomain(res.company.domain || '');
         }
       })
@@ -27,7 +45,13 @@ export default function AdminCompanyPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await apiPut('/api/admin/company', { name, domain });
+      const res = await apiPut('/api/admin/company', {
+        name,
+        email,
+        contact_number: contactNumber,
+        org_type: orgType,
+        domain,
+      });
       addToast(res.message || 'Organization settings saved.', 'success');
     } catch (err) {
       addToast(err.message || 'Could not update company settings.', 'error');
@@ -62,13 +86,33 @@ export default function AdminCompanyPage() {
                 <label className="form-label" htmlFor="compName">Organization Name</label>
                 <input id="compName" className="form-control" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} required />
               </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="compDomain">Email Domain</label>
-                <input id="compDomain" className="form-control" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="company.com" />
-                <small style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                  When set, new employee signups must use this email domain.
-                </small>
+              <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="compEmail">Organization Email</label>
+                  <input id="compEmail" type="email" className="form-control" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="support@company.com" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="compPhone">Contact Number</label>
+                  <input id="compPhone" className="form-control" value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} placeholder="+91 98765 43210" />
+                </div>
               </div>
+              <div className="form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="compType">Organization Type</label>
+                  <select id="compType" className="form-control" value={orgType} onChange={(e) => setOrgType(e.target.value)}>
+                    {ORG_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="compDomain">Email Domain (Optional)</label>
+                  <input id="compDomain" className="form-control" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="company.com" />
+                </div>
+              </div>
+              <small style={{ display: 'block', color: 'var(--text-secondary)', fontSize: 12, marginBottom: 14 }}>
+                When Email Domain is set, self-registering employees without an invite link must use that domain.
+              </small>
               <button type="submit" className="btn btn-primary" disabled={saving}>
                 <Check size={15} /> {saving ? 'Saving...' : 'Save Company Settings'}
               </button>

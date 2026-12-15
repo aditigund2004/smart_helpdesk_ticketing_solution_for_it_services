@@ -787,6 +787,178 @@ def test_revenue_reports_accuracy_deduplication_growth_and_exports(client):
     assert client.get("/api/saas/revenue-reports").status_code == 403
 
 
+def test_organization_self_registration_creates_admin_and_logs_in(client):
+    fake_company = {
+        "id": 9,
+        "name": "Nova IT Services",
+        "email": "support@novait.com",
+        "contact_number": "+91 9876543210",
+        "org_type": "IT Services",
+        "status": "active",
+        "subscription_status": "trialing",
+    }
+    fake_admin = {
+        "id": 44,
+        "name": "Mrunali Admin",
+        "email": "mrunali@novait.com",
+        "role": "company_admin",
+        "team": None,
+        "custom_role_key": None,
+        "company_id": 9,
+    }
+    with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
+         patch("app.routes.api.auth_api.list_plans", return_value=[{"id": 1, "code": "starter", "name": "Starter"}]), \
+         patch("app.routes.api.auth_api.create_company", return_value=9) as mock_create_co, \
+         patch("app.routes.api.auth_api.create_user", return_value=44) as mock_create_user, \
+         patch("app.routes.api.auth_api.get_company", return_value=fake_company), \
+         patch("app.routes.api.auth_api.get_user_by_id", return_value=fake_admin), \
+         patch("app.routes.api.auth_api.log_saas_event"), \
+         patch("app.routes.api.auth_api.record_login_activity", return_value=12), \
+         patch("app.routes.api.auth_api.platform_setting", return_value="SmartDesk AI"), \
+         patch("app.routes.api.auth_api.get_org_feature_matrix", return_value={}), \
+         patch("app.routes.api.auth_api.get_effective_permissions", return_value={}), \
+         patch("app.routes.api.auth_api.get_all_tickets", return_value=[]):
+        resp = client.post(
+            "/api/auth/register-organization",
+            json={
+                "name": "Mrunali Admin",
+                "email": "mrunali@novait.com",
+                "password": "password123",
+                "org_name": "Nova IT Services",
+                "org_email": "support@novait.com",
+                "contact_number": "+91 9876543210",
+                "org_type": "IT Services",
+            },
+        )
+        assert resp.status_code == 201
+        data = resp.get_json()
+        assert data["authenticated"] is True
+        assert data["user"]["role"] == "company_admin"
+        assert data["user"]["company_id"] == 9
+        assert data["redirect_to"] == "/admin/dashboard"
+        assert data["company"]["org_type"] == "IT Services"
+        mock_create_co.assert_called_once_with(
+            "Nova IT Services",
+            "",
+            1,
+            email="support@novait.com",
+            contact_number="+91 9876543210",
+            org_type="IT Services",
+        )
+        assert mock_create_user.call_args.kwargs["status"] == "active"
+        assert mock_create_user.call_args.kwargs["company_id"] == 9
+
+
+def test_employee_join_requires_admin_approval_and_invitations_auto_activate(client):
+    from werkzeug.security import generate_password_hash
+
+    fake_company = {"id": 9, "name": "Nova IT Services", "domain": "", "status": "active", "subscription_status": "active"}
+
+    # 1) Direct join -> pending approval
+    with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_company", return_value=fake_company), \
+         patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
+         patch("app.routes.api.auth_api.ensure_within_plan"), \
+         patch("app.routes.api.auth_api.create_user", return_value=71) as mock_create_user:
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Employee One",
+                "email": "emp1@gmail.com",
+                "password": "password123",
+                "company_id": 9,
+                "role": "user",
+            },
+        )
+        assert resp.status_code == 201
+        data = resp.get_json()
+        assert data["pending_approval"] is True
+        assert mock_create_user.call_args.kwargs["status"] == "pending"
+
+    # Pending user cannot log in until approved
+    pending_user = {
+        "id": 71,
+        "name": "Employee One",
+        "email": "emp1@gmail.com",
+        "password": generate_password_hash("password123"),
+        "role": "user",
+        "status": "pending",
+        "company_id": 9,
+    }
+    with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_user_by_email", return_value=pending_user):
+        login_resp = client.post("/api/auth/login", json={"email": "emp1@gmail.com", "password": "password123"})
+        assert login_resp.status_code == 403
+        assert "pending approval" in login_resp.get_json()["error"].lower()
+
+    # 2) Organization Admin approves pending user (and rejects cross-tenant access)
+    with client.session_transaction() as sess:
+        sess.clear()
+        sess["user_id"] = 44
+        sess["name"] = "Mrunali Admin"
+        sess["role"] = "company_admin"
+        sess["company_id"] = 9
+
+    with patch("app.routes.api.admin_api.has_permission", return_value=True), \
+         patch("app.routes.api.admin_api.update_company_user_status", return_value=pending_user) as mock_upd, \
+         patch("app.routes.api.admin_api.log_saas_event"):
+        app_resp = client.post("/api/admin/users/71/approve")
+        assert app_resp.status_code == 200
+        mock_upd.assert_called_once_with(9, 71, "active")
+
+    # 3) Invitation registration activates immediately
+    invite_row = {
+        "id": 5,
+        "company_id": 9,
+        "company_name": "Nova IT Services",
+        "company_status": "active",
+        "company_domain": "",
+        "company_org_type": "IT Services",
+        "email": "tech2@gmail.com",
+        "role": "technician",
+        "team": "Software",
+        "department": "IT Support",
+        "token": "tok_abc123",
+        "status": "pending",
+        "expires_at": None,
+    }
+    with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_invitation_by_token", return_value=invite_row), \
+         patch("app.routes.api.auth_api.get_company", return_value=fake_company), \
+         patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
+         patch("app.routes.api.auth_api.ensure_within_plan"), \
+         patch("app.routes.api.auth_api.create_user", return_value=72) as mock_inv_user, \
+         patch("app.routes.api.auth_api.mark_invitation_accepted") as mock_accept:
+        val_resp = client.get("/api/auth/invitations/tok_abc123")
+        assert val_resp.status_code == 200
+        assert val_resp.get_json()["invitation"]["company_name"] == "Nova IT Services"
+
+        reg_resp = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Tech Two",
+                "email": "tech2@gmail.com",
+                "password": "password123",
+                "invite_token": "tok_abc123",
+            },
+        )
+        assert reg_resp.status_code == 201
+        assert reg_resp.get_json()["pending_approval"] is False
+        assert mock_inv_user.call_args.kwargs["status"] == "active"
+        assert mock_inv_user.call_args.kwargs["company_id"] == 9
+        mock_accept.assert_called_once_with(5, 72)
+
+    # 4) Organization Admin can manage departments scoped to their company_id
+    with patch("app.routes.api.admin_api.ensure_saas_schema"), \
+         patch("app.routes.api.admin_api.add_department", return_value=3) as mock_dept, \
+         patch("app.routes.api.admin_api.list_departments", return_value=[{"id": 3, "company_id": 9, "name": "SecOps", "is_active": 1}]):
+        dept_resp = client.post("/api/admin/departments", json={"name": "SecOps", "description": "Security ops"})
+        assert dept_resp.status_code == 201
+        mock_dept.assert_called_once_with(9, "SecOps", "Security ops")
+
+
+
 
 
 

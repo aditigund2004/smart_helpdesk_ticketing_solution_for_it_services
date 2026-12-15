@@ -11,11 +11,13 @@ export default function CreateTicketPage() {
 
   const [meta, setMeta] = useState({
     categories: [],
+    departments: [],
     ticket_config: { allow_manual_priority: true, default_priority: 'Medium', require_min_description_len: 10 },
     attachment_config: { attachments_enabled: true, max_files_per_ticket: 5, max_file_size_mb: 10, allowed_extensions: 'jpg,jpeg,png,pdf,doc,docx,xlsx' },
   });
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
+  const [department, setDepartment] = useState('');
   const [subcategory, setSubcategory] = useState('');
   const [priority, setPriority] = useState('Medium');
   const [description, setDescription] = useState('');
@@ -73,6 +75,7 @@ export default function CreateTicketPage() {
         const fd = new FormData();
         fd.append('title', title.trim());
         fd.append('category', category || aiPreview?.category || 'Software');
+        if (department) fd.append('department', department);
         fd.append('subcategory', subcategory.trim());
         fd.append('priority', priority);
         fd.append('description', description.trim());
@@ -82,6 +85,7 @@ export default function CreateTicketPage() {
         res = await apiPost('/api/tickets', {
           title: title.trim(),
           category: category || aiPreview?.category || 'Software',
+          department: department || null,
           subcategory: subcategory.trim(),
           priority,
           description: description.trim(),
@@ -161,15 +165,26 @@ export default function CreateTicketPage() {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="ticketSubcategory">Affected System / Subcategory (Optional)</label>
-                <input
-                  id="ticketSubcategory"
-                  className="form-control"
-                  value={subcategory}
-                  onChange={(e) => setSubcategory(e.target.value)}
-                  placeholder="e.g., Cisco AnyConnect, Outlook Desktop, Printer 3F"
-                />
+              <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="ticketSubcategory">Affected System / Subcategory (Optional)</label>
+                  <input
+                    id="ticketSubcategory"
+                    className="form-control"
+                    value={subcategory}
+                    onChange={(e) => setSubcategory(e.target.value)}
+                    placeholder="e.g., Cisco AnyConnect, Outlook Desktop"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="ticketDept">Department (Optional)</label>
+                  <select id="ticketDept" className="form-control" value={department} onChange={(e) => setDepartment(e.target.value)}>
+                    <option value="">Organization Default</option>
+                    {(meta.departments || []).map((d) => (
+                      <option key={d.id || d.name} value={d.name || d}>{d.name || d}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">

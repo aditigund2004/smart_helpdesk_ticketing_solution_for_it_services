@@ -11,6 +11,9 @@ export function SaasCompanyNewPage() {
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
+  const [orgType, setOrgType] = useState('IT Services');
   const [domain, setDomain] = useState('');
   const [planId, setPlanId] = useState('');
   const [adminName, setAdminName] = useState('');
@@ -34,6 +37,9 @@ export function SaasCompanyNewPage() {
     try {
       const res = await apiPost('/api/saas/companies', {
         name,
+        email,
+        contact_number: contactNumber,
+        org_type: orgType,
         domain,
         plan_id: planId,
         admin_name: adminName,
@@ -68,17 +74,31 @@ export function SaasCompanyNewPage() {
           </div>
           <div className="form-grid">
             <div className="form-group">
+              <label className="form-label">Organization Email</label>
+              <input type="email" className="form-control" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="support@acmetech.in" />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Contact Number</label>
+              <input className="form-control" value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} placeholder="+91 98765 43210" />
+            </div>
+          </div>
+          <div className="form-grid">
+            <div className="form-group">
+              <label className="form-label">Organization Type</label>
+              <input className="form-control" value={orgType} onChange={(e) => setOrgType(e.target.value)} placeholder="IT Services" />
+            </div>
+            <div className="form-group">
               <label className="form-label">Email Domain (Optional)</label>
               <input className="form-control" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="acmetech.in" />
             </div>
-            <div className="form-group">
-              <label className="form-label">Subscription Plan *</label>
-              <select className="form-control" value={planId} onChange={(e) => setPlanId(e.target.value)} required>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} ({formatINR(p.price)} / {p.billing_interval})</option>
-                ))}
-              </select>
-            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Subscription Plan *</label>
+            <select className="form-control" value={planId} onChange={(e) => setPlanId(e.target.value)} required>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({formatINR(p.price)} / {p.billing_interval})</option>
+              ))}
+            </select>
           </div>
 
           <hr className="form-divider" />
@@ -113,6 +133,9 @@ export function SaasCompanyEditPage() {
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
+  const [orgType, setOrgType] = useState('IT Services');
   const [domain, setDomain] = useState('');
   const [status, setStatus] = useState('active');
   const [planId, setPlanId] = useState('');
@@ -124,6 +147,9 @@ export function SaasCompanyEditPage() {
         setPlans(res.plans || []);
         if (res.company) {
           setName(res.company.name || '');
+          setEmail(res.company.email || '');
+          setContactNumber(res.company.contact_number || '');
+          setOrgType(res.company.org_type || '');
           setDomain(res.company.domain || '');
           setStatus(res.company.status || 'active');
           setPlanId(res.company.plan_id ? String(res.company.plan_id) : '');
@@ -136,7 +162,15 @@ export function SaasCompanyEditPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     try {
-      const res = await apiPut(`/api/saas/companies/${id}`, { name, domain, status, plan_id: planId || null });
+      const res = await apiPut(`/api/saas/companies/${id}`, {
+        name,
+        email,
+        contact_number: contactNumber,
+        org_type: orgType,
+        domain,
+        status,
+        plan_id: planId || null,
+      });
       addToast(res.message || 'Organization updated.', 'success');
       navigate('/saas/companies');
     } catch (err) {
@@ -163,9 +197,25 @@ export function SaasCompanyEditPage() {
               <label className="form-label">Organization Name</label>
               <input className="form-control" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
-            <div className="form-group">
-              <label className="form-label">Email Domain</label>
-              <input className="form-control" value={domain} onChange={(e) => setDomain(e.target.value)} />
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Organization Email</label>
+                <input type="email" className="form-control" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Contact Number</label>
+                <input className="form-control" value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} />
+              </div>
+            </div>
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Organization Type</label>
+                <input className="form-control" value={orgType} onChange={(e) => setOrgType(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Email Domain</label>
+                <input className="form-control" value={domain} onChange={(e) => setDomain(e.target.value)} />
+              </div>
             </div>
             <div className="form-grid">
               <div className="form-group">

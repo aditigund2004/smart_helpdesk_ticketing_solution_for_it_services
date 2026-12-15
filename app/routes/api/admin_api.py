@@ -5,8 +5,11 @@ from werkzeug.security import generate_password_hash
 from app.models.automation_model import get_rules, save_rules
 from app.models.saas_model import (
     add_category,
+    add_department,
     assign_user_role,
+    create_invitation,
     deactivate_category,
+    deactivate_department,
     delete_role,
     ensure_saas_schema,
     ensure_within_plan,
@@ -14,10 +17,15 @@ from app.models.saas_model import (
     get_role,
     get_role_permissions,
     list_categories,
+    list_departments,
+    list_invitations,
     list_roles,
     log_saas_event,
+    revoke_invitation,
     save_role,
     save_role_permissions,
+    update_company,
+    update_company_user_status,
 )
 from app.models.sla_model import get_sla_rules
 from app.models.ticket_model import (
@@ -269,6 +277,8 @@ def api_admin_settings():
         "users": users,
         "sla_rules": sla_rules,
         "categories": list_categories(cid, include_inactive=True),
+        "departments": list_departments(cid, include_inactive=True),
+        "invitations": list_invitations(cid),
         "org_roles": org_roles,
         "org_perm_modules": org_perm_modules,
         "role_matrices": role_matrices,
@@ -291,6 +301,7 @@ def api_admin_add_user():
     password = body.get("password") or ""
     role = (body.get("role") or "user").strip().lower()
     team = body.get("team")
+    department = (body.get("department") or "").strip() or None
 
     if not name or not email or not password:
         return api_error("Name, email, and password are required.", 400)
@@ -310,7 +321,15 @@ def api_admin_add_user():
     if len(password) < min_pw:
         return api_error(f"Password must be at least {min_pw} characters.", 400)
 
-    create_user(name, email, generate_password_hash(password), role, team, company_id=session.get("company_id"))
+    create_user(
+        name,
+        email,
+        generate_password_hash(password),
+        role,
+        team,
+        company_id=session.get("company_id"),
+        department=department,
+    )
     return api_ok({"message": "User added successfully!"}, 201)
 
 
@@ -332,10 +351,166 @@ def api_admin_manage_user(user_id):
     body = request.get_json(silent=True) or {}
     name = (body.get("name") or "").strip()
     email = (body.get("email") or "").strip()
+    department = body.get("department")
+    team = body.get("team")
     if not name or not email:
         return api_error("Name and email are required.", 400)
-    update_user(user_id, name, email)
+    update_user(user_id, name, email, department=department, team=team)
     return api_ok({"message": "User updated."})
+
+
+@api_bp.route("/admin/users/<int:user_id>/approve", methods=["POST"])
+def api_admin_approve_user(user_id):
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    perm_err = enforce_perm("users.directory", "edit")
+    if perm_err:
+        return perm_err
+    cid = session.get("company_id")
+    try:
+        usr = update_company_user_status(cid, user_id, "active")
+        log_saas_event(
+            session.get("user_id"), session.get("name"), None,
+            f"Organization Admin approved user #{user_id} ({usr.get('email')})",
+            category="security", target_type="user", target_id=user_id, details=f"org={cid}",
+        )
+        return api_ok({"message": f"Approved {usr.get('name') or 'user'} for workspace access."})
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+
+
+@api_bp.route("/admin/users/<int:user_id>/reject", methods=["POST"])
+def api_admin_reject_user(user_id):
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    perm_err = enforce_perm("users.directory", "edit")
+    if perm_err:
+        return perm_err
+    cid = session.get("company_id")
+    try:
+        usr = update_company_user_status(cid, user_id, "rejected")
+        log_saas_event(
+            session.get("user_id"), session.get("name"), None,
+            f"Organization Admin rejected user #{user_id} ({usr.get('email')})",
+            category="security", target_type="user", target_id=user_id, details=f"org={cid}",
+        )
+        return api_ok({"message": f"Declined registration for {usr.get('name') or 'user'}."})
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+
+
+@api_bp.route("/admin/users/<int:user_id>/status", methods=["POST"])
+def api_admin_user_status(user_id):
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    perm_err = enforce_perm("users.directory", "edit")
+    if perm_err:
+        return perm_err
+    if user_id == session.get("user_id"):
+        return api_error("You cannot suspend your own active admin account.", 400)
+    status = ((request.get_json(silent=True) or {}).get("status") or "").strip().lower()
+    if status not in ("active", "suspended"):
+        return api_error("Status must be 'active' or 'suspended'.", 400)
+    cid = session.get("company_id")
+    try:
+        usr = update_company_user_status(cid, user_id, status)
+        log_saas_event(
+            session.get("user_id"), session.get("name"), None,
+            f"Organization Admin set user #{user_id} status to {status}",
+            category="security", target_type="user", target_id=user_id, details=f"org={cid}",
+        )
+        return api_ok({"message": f"{usr.get('name') or 'User'} marked as {status}."})
+    except ValueError as exc:
+        return api_error(str(exc), 400)
+
+
+@api_bp.route("/admin/invitations", methods=["GET", "POST"])
+def api_admin_invitations():
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    ensure_saas_schema()
+    cid = session.get("company_id")
+    if request.method == "POST":
+        perm_err = enforce_perm("users.directory", "create")
+        if perm_err:
+            return perm_err
+        body = request.get_json(silent=True) or {}
+        email = (body.get("email") or "").strip().lower() or None
+        role = (body.get("role") or "user").strip().lower()
+        team = (body.get("team") or "").strip() or None
+        department = (body.get("department") or "").strip() or None
+        try:
+            inv = create_invitation(
+                cid,
+                email=email,
+                role=role,
+                team=team,
+                department=department,
+                invited_by=session.get("user_id"),
+            )
+            return api_ok({
+                "message": "Organization invitation created.",
+                "invitation": inv,
+                "invitations": list_invitations(cid),
+            }, 201)
+        except ValueError as exc:
+            return api_error(str(exc), 400)
+    return api_ok({"invitations": list_invitations(cid)})
+
+
+@api_bp.route("/admin/invitations/<int:invite_id>", methods=["DELETE"])
+def api_admin_revoke_invitation(invite_id):
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    perm_err = enforce_perm("users.directory", "delete")
+    if perm_err:
+        return perm_err
+    ensure_saas_schema()
+    cid = session.get("company_id")
+    if not revoke_invitation(cid, invite_id):
+        return api_error("Pending invitation not found.", 404)
+    return api_ok({"message": "Invitation revoked.", "invitations": list_invitations(cid)})
+
+
+@api_bp.route("/admin/departments", methods=["GET", "POST"])
+def api_admin_departments():
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    ensure_saas_schema()
+    cid = session.get("company_id")
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        name = (body.get("name") or "").strip()
+        description = (body.get("description") or "").strip()
+        try:
+            add_department(cid, name, description)
+            return api_ok({
+                "message": "Department added.",
+                "departments": list_departments(cid, include_inactive=True),
+            }, 201)
+        except ValueError as exc:
+            return api_error(str(exc), 400)
+    return api_ok({"departments": list_departments(cid, include_inactive=True)})
+
+
+@api_bp.route("/admin/departments/<int:dept_id>/deactivate", methods=["POST"])
+def api_admin_deactivate_department(dept_id):
+    err = require_role("admin", "company_admin")
+    if err:
+        return err
+    ensure_saas_schema()
+    cid = session.get("company_id")
+    deactivate_department(cid, dept_id)
+    return api_ok({
+        "message": "Department deactivated.",
+        "departments": list_departments(cid, include_inactive=True),
+    })
 
 
 @api_bp.route("/admin/users/<int:user_id>/assign-role", methods=["POST"])
@@ -479,20 +654,31 @@ def api_admin_company():
     err = require_role("admin", "company_admin")
     if err:
         return err
+    ensure_saas_schema()
     cid = session.get("company_id")
     if request.method == "PUT":
         body = request.get_json(silent=True) or {}
         name = (body.get("name") or "").strip()
         domain = (body.get("domain") or "").strip().lower().lstrip("@")
+        email = (body.get("email") or "").strip().lower()
+        contact_number = (body.get("contact_number") or "").strip()
+        org_type = (body.get("org_type") or "").strip()
         if not name:
             return api_error("Organization name is required.", 400)
-        connection = get_connection()
-        cursor = connection.cursor()
-        cursor.execute("UPDATE companies SET name=%s, domain=%s WHERE id=%s", (name, domain or None, cid))
-        connection.commit()
-        cursor.close()
-        connection.close()
-        return api_ok({"message": "Organization settings saved.", "company": get_company(cid)})
+        current = get_company(cid) or {}
+        try:
+            update_company(
+                cid,
+                name,
+                domain,
+                current.get("status") or "active",
+                email=email,
+                contact_number=contact_number,
+                org_type=org_type,
+            )
+            return api_ok({"message": "Organization settings saved.", "company": get_company(cid)})
+        except ValueError as exc:
+            return api_error(str(exc), 400)
     return api_ok({"company": get_company(cid)})
 
 

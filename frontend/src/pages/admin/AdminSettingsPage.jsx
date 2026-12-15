@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Shield, Trash2, Users } from 'lucide-react';
+import { Building2, Check, Copy, Link2, Plus, Shield, Trash2, UserCheck, Users, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import PortalLayout from '../../components/PortalLayout';
@@ -14,6 +14,8 @@ export default function AdminSettingsPage() {
     users: [],
     sla_rules: [],
     categories: [],
+    departments: [],
+    invitations: [],
     org_roles: [],
     org_perm_modules: [],
     role_matrices: {},
@@ -27,6 +29,16 @@ export default function AdminSettingsPage() {
   const [uPassword, setUPassword] = useState('');
   const [uRole, setURole] = useState('technician');
   const [uTeam, setUTeam] = useState('Software');
+  const [uDepartment, setUDepartment] = useState('');
+
+  // Invitation state
+  const [invEmail, setInvEmail] = useState('');
+  const [invRole, setInvRole] = useState('user');
+  const [invDept, setInvDept] = useState('');
+
+  // Department state
+  const [deptName, setDeptName] = useState('');
+  const [deptDesc, setDeptDesc] = useState('');
 
   // Role creation & editing
   const [newRoleName, setNewRoleName] = useState('');
@@ -47,7 +59,7 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['users', 'sla', 'categories', 'roles'].includes(tab)) {
+    if (tab && ['users', 'departments', 'sla', 'categories', 'roles'].includes(tab)) {
       setActiveTab(tab);
     }
   }, [searchParams]);
@@ -97,12 +109,62 @@ export default function AdminSettingsPage() {
         password: uPassword,
         role: uRole,
         team: uRole === 'technician' ? uTeam : null,
+        department: uDepartment || null,
       });
       addToast(res.message || 'User added.', 'success');
-      setUName(''); setUEmail(''); setUPassword('');
+      setUName(''); setUEmail(''); setUPassword(''); setUDepartment('');
       loadSettings();
     } catch (err) {
       addToast(err.message || 'Could not add user.', 'error');
+    }
+  };
+
+  const handleUserApproval = async (userId, action) => {
+    try {
+      const res = await apiPost(`/api/admin/users/${userId}/${action}`, {});
+      addToast(res.message || 'User updated.', 'success');
+      loadSettings();
+    } catch (err) {
+      addToast(err.message || 'Action failed.', 'error');
+    }
+  };
+
+  const handleToggleUserStatus = async (userRow) => {
+    const next = (userRow.status || 'active') === 'active' ? 'suspended' : 'active';
+    try {
+      const res = await apiPost(`/api/admin/users/${userRow.id}/status`, { status: next });
+      addToast(res.message || `User marked ${next}.`, 'success');
+      loadSettings();
+    } catch (err) {
+      addToast(err.message || 'Could not update user access.', 'error');
+    }
+  };
+
+  const handleCreateInvitation = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiPost('/api/admin/invitations', {
+        email: invEmail.trim() || null,
+        role: invRole,
+        department: invDept || null,
+      });
+      addToast(res.message || 'Invitation created.', 'success');
+      setInvEmail(''); setInvDept('');
+      loadSettings();
+    } catch (err) {
+      addToast(err.message || 'Could not create invitation.', 'error');
+    }
+  };
+
+  const handleAddDepartment = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiPost('/api/admin/departments', { name: deptName, description: deptDesc });
+      addToast(res.message || 'Department added.', 'success');
+      setDeptName(''); setDeptDesc('');
+      loadSettings();
+    } catch (err) {
+      addToast(err.message || 'Could not add department.', 'error');
     }
   };
 
@@ -180,6 +242,8 @@ export default function AdminSettingsPage() {
   };
 
   const customRoles = (data.org_roles || []).filter((r) => !r.is_system);
+  const pendingUsers = (data.users || []).filter((u) => (u.status || 'active').toLowerCase() === 'pending');
+  const activeDepts = (data.departments || []).filter((d) => d.is_active);
 
   return (
     <PortalLayout portalRole="company_admin">
@@ -187,13 +251,16 @@ export default function AdminSettingsPage() {
         <div>
           <div className="breadcrumb"><span>Administration</span> &rsaquo; <span>Settings</span></div>
           <h1 className="page-title">Workspace Settings</h1>
-          <p className="page-subtitle">Manage users, SLA targets, ticket categories, and organization RBAC permissions.</p>
+          <p className="page-subtitle">Manage employees, pending approvals, invitations, departments, SLA targets, and RBAC permissions.</p>
         </div>
       </div>
 
       <div className="tabs" style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         <button type="button" className={`btn ${activeTab === 'users' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('users')}>
-          <Users size={15} /> Users &amp; Team
+          <Users size={15} /> Users &amp; Team {pendingUsers.length > 0 ? `(${pendingUsers.length} Pending)` : ''}
+        </button>
+        <button type="button" className={`btn ${activeTab === 'departments' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('departments')}>
+          <Building2 size={15} /> Departments
         </button>
         {hasFeature('sla_escalation') && (
           <button type="button" className={`btn ${activeTab === 'sla' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('sla')}>
@@ -215,93 +282,305 @@ export default function AdminSettingsPage() {
       ) : (
         <>
           {activeTab === 'users' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 0.8fr) minmax(0, 1.5fr)', gap: 18, alignItems: 'start' }}>
-              {hasPerm('users.directory', 'create') && (
-                <section className="card">
-                  <div className="card-header"><h2 className="card-title">Add Organization Member</h2></div>
-                  <div className="card-body">
-                    <form onSubmit={handleAddUser}>
-                      <div className="form-group">
-                        <label className="form-label">Full Name</label>
-                        <input className="form-control" value={uName} onChange={(e) => setUName(e.target.value)} required />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label">Email</label>
-                        <input type="email" className="form-control" value={uEmail} onChange={(e) => setUEmail(e.target.value)} required />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label">Password</label>
-                        <input type="password" minLength={6} className="form-control" value={uPassword} onChange={(e) => setUPassword(e.target.value)} required />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label">Role</label>
-                        <select className="form-control" value={uRole} onChange={(e) => setURole(e.target.value)}>
-                          <option value="user">Employee / End User</option>
-                          <option value="technician">Technician</option>
-                          <option value="company_admin">Company Admin</option>
-                        </select>
-                      </div>
-                      {uRole === 'technician' && (
-                        <div className="form-group">
-                          <label className="form-label">Specialist Team</label>
-                          <select className="form-control" value={uTeam} onChange={(e) => setUTeam(e.target.value)}>
-                            <option value="Hardware">Hardware</option>
-                            <option value="Software">Software</option>
-                            <option value="Networking">Networking</option>
-                          </select>
-                        </div>
-                      )}
-                      <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                        <Plus size={15} /> Create Member
-                      </button>
-                    </form>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {pendingUsers.length > 0 && (
+                <section className="card" style={{ borderColor: '#f59e0b' }}>
+                  <div className="card-header">
+                    <h2 className="card-title"><UserCheck size={16} style={{ verticalAlign: '-2px', marginRight: 6 }} />Pending Join Requests ({pendingUsers.length})</h2>
+                  </div>
+                  <div className="table-responsive">
+                    <table className="data-table">
+                      <thead>
+                        <tr><th>Name</th><th>Email</th><th>Department</th><th>Requested Role</th><th>Approval</th></tr>
+                      </thead>
+                      <tbody>
+                        {pendingUsers.map((u) => (
+                          <tr key={u.id}>
+                            <td><strong>{u.name}</strong></td>
+                            <td>{u.email}</td>
+                            <td>{u.department || '—'}</td>
+                            <td><span className="badge status-pending">{u.role}</span></td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUserApproval(u.id, 'approve')}>
+                                  <Check size={13} /> Approve
+                                </button>
+                                <button type="button" className="btn btn-danger btn-sm" onClick={() => handleUserApproval(u.id, 'reject')}>
+                                  <X size={13} /> Decline
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </section>
               )}
 
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 0.85fr) minmax(0, 1.5fr)', gap: 18, alignItems: 'start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  {hasPerm('users.directory', 'create') && (
+                    <section className="card">
+                      <div className="card-header"><h2 className="card-title">Add Organization Member</h2></div>
+                      <div className="card-body">
+                        <form onSubmit={handleAddUser}>
+                          <div className="form-group">
+                            <label className="form-label">Full Name</label>
+                            <input className="form-control" value={uName} onChange={(e) => setUName(e.target.value)} required />
+                          </div>
+                          <div className="form-group">
+                            <label className="form-label">Email</label>
+                            <input type="email" className="form-control" value={uEmail} onChange={(e) => setUEmail(e.target.value)} required />
+                          </div>
+                          <div className="form-group">
+                            <label className="form-label">Password</label>
+                            <input type="password" minLength={6} className="form-control" value={uPassword} onChange={(e) => setUPassword(e.target.value)} required />
+                          </div>
+                          <div className="form-group">
+                            <label className="form-label">Role</label>
+                            <select className="form-control" value={uRole} onChange={(e) => setURole(e.target.value)}>
+                              <option value="user">Employee / End User</option>
+                              <option value="technician">Technician</option>
+                              <option value="company_admin">Company Admin</option>
+                            </select>
+                          </div>
+                          {uRole === 'technician' && (
+                            <div className="form-group">
+                              <label className="form-label">Specialist Team</label>
+                              <select className="form-control" value={uTeam} onChange={(e) => setUTeam(e.target.value)}>
+                                <option value="Hardware">Hardware</option>
+                                <option value="Software">Software</option>
+                                <option value="Networking">Networking</option>
+                              </select>
+                            </div>
+                          )}
+                          <div className="form-group">
+                            <label className="form-label">Department</label>
+                            <select className="form-control" value={uDepartment} onChange={(e) => setUDepartment(e.target.value)}>
+                              <option value="">General / Unassigned</option>
+                              {activeDepts.map((d) => (
+                                <option key={d.id} value={d.name}>{d.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                            <Plus size={15} /> Create Member
+                          </button>
+                        </form>
+                      </div>
+                    </section>
+                  )}
+
+                  {hasPerm('users.directory', 'create') && (
+                    <section className="card">
+                      <div className="card-header"><h2 className="card-title"><Link2 size={15} style={{ verticalAlign: '-2px', marginRight: 6 }} />Invite Employee / Technician</h2></div>
+                      <div className="card-body">
+                        <form onSubmit={handleCreateInvitation}>
+                          <div className="form-group">
+                            <label className="form-label">Target Email (Optional)</label>
+                            <input type="email" className="form-control" value={invEmail} onChange={(e) => setInvEmail(e.target.value)} placeholder="Leave blank for open org invite" />
+                          </div>
+                          <div className="form-group">
+                            <label className="form-label">Invited Role</label>
+                            <select className="form-control" value={invRole} onChange={(e) => setInvRole(e.target.value)}>
+                              <option value="user">Employee / End User</option>
+                              <option value="technician">Technician</option>
+                            </select>
+                          </div>
+                          <div className="form-group">
+                            <label className="form-label">Department</label>
+                            <select className="form-control" value={invDept} onChange={(e) => setInvDept(e.target.value)}>
+                              <option value="">Default</option>
+                              {activeDepts.map((d) => (
+                                <option key={d.id} value={d.name}>{d.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <button type="submit" className="btn btn-secondary" style={{ width: '100%' }}>
+                            <Plus size={15} /> Generate Invitation Link
+                          </button>
+                        </form>
+                      </div>
+                    </section>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <section className="card">
+                    <div className="card-header"><h2 className="card-title">Organization Directory ({data.users.length})</h2></div>
+                    <div className="table-responsive">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Status</th>
+                            <th>Department</th>
+                            <th>Effective Role</th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.users.map((u) => {
+                            const st = (u.status || 'active').toLowerCase();
+                            return (
+                              <tr key={u.id}>
+                                <td><strong>{u.name}</strong><div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{u.role}{u.team ? ` (${u.team})` : ''}</div></td>
+                                <td>{u.email}</td>
+                                <td>
+                                  <span className={`badge ${st === 'active' ? 'status-resolved' : st === 'pending' ? 'status-pending' : 'status-closed'}`}>
+                                    {st}
+                                  </span>
+                                </td>
+                                <td>{u.department || '—'}</td>
+                                <td>
+                                  {hasPerm('roles.access', 'edit') ? (
+                                    <select
+                                      className="form-control"
+                                      style={{ minWidth: 150 }}
+                                      value={u.custom_role_key || (u.role === 'admin' ? 'company_admin' : u.role)}
+                                      onChange={(e) => handleAssignRole(u.id, e.target.value)}
+                                    >
+                                      {(data.org_roles || []).map((r) => (
+                                        <option key={r.role_key} value={r.role_key}>{r.name}</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    u.custom_role_key || u.role
+                                  )}
+                                </td>
+                                <td>
+                                  <div style={{ display: 'flex', gap: 6 }}>
+                                    {hasPerm('users.directory', 'edit') && st === 'pending' && (
+                                      <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUserApproval(u.id, 'approve')}>
+                                        Approve
+                                      </button>
+                                    )}
+                                    {hasPerm('users.directory', 'edit') && (st === 'active' || st === 'suspended') && (
+                                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleToggleUserStatus(u)}>
+                                        {st === 'active' ? 'Suspend' : 'Activate'}
+                                      </button>
+                                    )}
+                                    {hasPerm('users.directory', 'delete') && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-danger btn-sm"
+                                        onClick={() => setConfirmState({ type: 'user', target: u })}
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section className="card">
+                    <div className="card-header"><h2 className="card-title">Organization Invitations ({(data.invitations || []).length})</h2></div>
+                    <div className="table-responsive">
+                      <table className="data-table">
+                        <thead>
+                          <tr><th>Email / Scope</th><th>Role</th><th>Token / Link</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                          {(data.invitations || []).length === 0 ? (
+                            <tr><td colSpan={5} className="empty-state">No invitations generated yet.</td></tr>
+                          ) : (data.invitations || []).map((inv) => {
+                            const inviteUrl = `${window.location.origin}/register?invite=${inv.token}`;
+                            return (
+                              <tr key={inv.id}>
+                                <td>{inv.email || 'Any employee'}{inv.department ? ` · ${inv.department}` : ''}</td>
+                                <td>{inv.role}</td>
+                                <td>
+                                  <code style={{ fontSize: 11.5 }}>{inv.token.slice(0, 14)}...</code>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    style={{ marginLeft: 8 }}
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(inviteUrl);
+                                      addToast('Invitation link copied to clipboard.', 'success');
+                                    }}
+                                  >
+                                    <Copy size={12} /> Copy Link
+                                  </button>
+                                </td>
+                                <td><span className={`badge ${inv.status === 'pending' ? 'status-pending' : inv.status === 'accepted' ? 'status-resolved' : 'status-closed'}`}>{inv.status}</span></td>
+                                <td>
+                                  {inv.status === 'pending' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-danger btn-sm"
+                                      onClick={async () => {
+                                        await apiDelete(`/api/admin/invitations/${inv.id}`);
+                                        addToast('Invitation revoked.', 'success');
+                                        loadSettings();
+                                      }}
+                                    >
+                                      Revoke
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'departments' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 0.8fr) minmax(0, 1.4fr)', gap: 18, alignItems: 'start' }}>
               <section className="card">
-                <div className="card-header"><h2 className="card-title">Organization Directory ({data.users.length})</h2></div>
+                <div className="card-header"><h2 className="card-title">Add Organization Department</h2></div>
+                <div className="card-body">
+                  <form onSubmit={handleAddDepartment}>
+                    <div className="form-group">
+                      <label className="form-label">Department Name</label>
+                      <input className="form-control" value={deptName} onChange={(e) => setDeptName(e.target.value)} required placeholder="e.g., Security Operations" />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Description</label>
+                      <input className="form-control" value={deptDesc} onChange={(e) => setDeptDesc(e.target.value)} placeholder="Department scope and responsibilities" />
+                    </div>
+                    <button type="submit" className="btn btn-primary">Add Department</button>
+                  </form>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="card-header"><h2 className="card-title">Organization Departments ({(data.departments || []).length})</h2></div>
                 <div className="table-responsive">
                   <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Base Role / Team</th>
-                        <th>Effective Role</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
+                    <thead><tr><th>Name</th><th>Description</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
-                      {data.users.map((u) => (
-                        <tr key={u.id}>
-                          <td><strong>{u.name}</strong></td>
-                          <td>{u.email}</td>
-                          <td>{u.role}{u.team ? ` (${u.team})` : ''}</td>
+                      {(data.departments || []).map((d) => (
+                        <tr key={d.id}>
+                          <td><strong>{d.name}</strong></td>
+                          <td>{d.description || '—'}</td>
+                          <td><span className={`badge ${d.is_active ? 'status-resolved' : 'status-closed'}`}>{d.is_active ? 'Active' : 'Inactive'}</span></td>
                           <td>
-                            {hasPerm('roles.access', 'edit') ? (
-                              <select
-                                className="form-control"
-                                style={{ minWidth: 160 }}
-                                value={u.custom_role_key || (u.role === 'admin' ? 'company_admin' : u.role)}
-                                onChange={(e) => handleAssignRole(u.id, e.target.value)}
-                              >
-                                {(data.org_roles || []).map((r) => (
-                                  <option key={r.role_key} value={r.role_key}>{r.name}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              u.custom_role_key || u.role
-                            )}
-                          </td>
-                          <td>
-                            {hasPerm('users.directory', 'delete') && (
+                            {d.is_active && (
                               <button
                                 type="button"
                                 className="btn btn-danger btn-sm"
-                                onClick={() => setConfirmState({ type: 'user', target: u })}
+                                onClick={async () => {
+                                  await apiPost(`/api/admin/departments/${d.id}/deactivate`, {});
+                                  addToast('Department deactivated.', 'success');
+                                  loadSettings();
+                                }}
                               >
-                                <Trash2 size={13} />
+                                Deactivate
                               </button>
                             )}
                           </td>
