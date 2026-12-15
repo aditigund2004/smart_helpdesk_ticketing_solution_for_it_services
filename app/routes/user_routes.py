@@ -4,6 +4,12 @@ from app.models.ticket_model import get_user_tickets
 
 user_bp = Blueprint("user", __name__)
 
+
+@user_bp.before_request
+def require_employee():
+    if session.get("role") != "user" or not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
 @user_bp.route("/dashboard")
 def dashboard():
     

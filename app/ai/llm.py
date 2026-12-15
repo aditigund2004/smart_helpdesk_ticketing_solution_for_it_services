@@ -1,9 +1,14 @@
+import logging
 import requests
 import os
 
+logger = logging.getLogger(__name__)
 API_KEY = os.getenv("GROQ_API_KEY")
 
 def call_llm(prompt):
+    if not API_KEY:
+        return "AI service is not configured."
+
     try:
         url = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -21,13 +26,11 @@ def call_llm(prompt):
     
         response = requests.post(url, headers=headers, json=data)
 
-        res_json = response.json()
-
-        # ✅ SAFE HANDLING
         if response.status_code != 200:
-            return f"API Error: {res_json}"
-        return response.json()['choices'][0]['message']['content']
-    
-    except Exception as e:
-        print("🔥 LLM ERROR:", str(e))
-        return f"LLM Error: {str(e)}"
+            logger.warning("Groq request failed with HTTP status %s", response.status_code)
+            return "AI provider request failed."
+        return response.json()["choices"][0]["message"]["content"]
+
+    except Exception as exc:
+        logger.warning("Groq request failed (%s)", type(exc).__name__)
+        return "AI provider request failed."

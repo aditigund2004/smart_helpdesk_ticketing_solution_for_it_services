@@ -1,4 +1,10 @@
+import os
+
 import pytest
+
+os.environ["APP_ENV"] = "testing"
+os.environ["SECRET_KEY"] = "test-only-secret-key-not-for-production"
+
 from app import create_app
 
 def test_user_dashboard_logged_in(client):

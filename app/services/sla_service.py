@@ -1,6 +1,7 @@
 from app import mysql
 from datetime import datetime, timedelta
 from MySQLdb.cursors import DictCursor
+from flask import has_request_context, session
 
 from app.models.sla_model import get_sla_rules
 
@@ -8,10 +9,11 @@ def get_sla(priority):
 
     cur = mysql.connection.cursor(DictCursor)
 
-    cur.execute("""
-        SELECT * FROM sla_rules
-        WHERE priority=%s
-    """, (priority,))
+    if has_request_context() and session.get("company_id"):
+        cur.execute("SELECT * FROM sla_rules WHERE priority=%s AND company_id=%s LIMIT 1",
+                    (priority, session.get("company_id")))
+    else:
+        cur.execute("SELECT * FROM sla_rules WHERE priority=%s LIMIT 1", (priority,))
 
     sla = cur.fetchone()
     cur.close()

@@ -1,5 +1,9 @@
-import google.generativeai as genai
+import logging
 import os
+
+import google.generativeai as genai
+
+logger = logging.getLogger(__name__)
 
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
@@ -22,6 +26,6 @@ def ask_ai(user_query, history=None):
 
         return response.text
 
-    except Exception as e:
-        print("GEMINI ERROR:", e)
+    except Exception as exc:
+        logger.warning("Gemini request failed (%s)", type(exc).__name__)
         return "⚠️ AI temporarily unavailable"

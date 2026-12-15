@@ -1,16 +1,10 @@
-import os
-from apscheduler.schedulers.background import BackgroundScheduler
-from app.utils.scheduler import check_sla_and_escalate
-from dotenv import load_dotenv
-
-
-load_dotenv()  # ✅ loads .env
 from app import create_app
-app = create_app()
-# print("API KEY:", os.getenv("OPENAI_API_KEY"))  # test
-from apscheduler.schedulers.background import BackgroundScheduler
-from app.utils.scheduler import check_sla_and_escalate
 
+app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        host=app.config.get("FLASK_HOST", "127.0.0.1"),
+        port=app.config.get("FLASK_PORT", 5000),
+        debug=app.config["DEBUG"],
+    )

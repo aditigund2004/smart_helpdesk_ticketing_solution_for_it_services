@@ -1,34 +1,118 @@
-.ticket-container {
-    padding: 20px;
+/* Enterprise Ticket Detail & Triage Styles */
+
+.comment-tabs {
+    display: inline-flex;
+    gap: 4px;
+    background: var(--bg-subtle);
+    padding: 3px;
+    border-radius: var(--radius-md);
 }
 
-.ticket-header {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-
-.status {
-    background: orange;
+.comment-tab-btn {
+    border: none;
+    background: transparent;
     padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
 }
 
-.priority {
-    background: red;
-    color: white;
-    padding: 5px;
+.comment-tab-btn.active {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-xs);
 }
 
-.description {
-    margin-top: 20px;
+.comment-type-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: var(--radius-full);
+    text-transform: uppercase;
 }
 
-.comment {
-    background: #f5f5f5;
-    padding: 10px;
-    margin: 10px 0;
+.comment-type-badge.public,
+.comment-type-badge.technician {
+    background: var(--info-bg);
+    color: var(--info-text);
 }
 
-.comment.internal {
-    background: #fff3cd;
+.comment-type-badge.internal {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+    border: 1px solid var(--warning-border);
+}
+
+/* Activity Timeline */
+.timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    padding-left: 18px;
+}
+
+.timeline::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    background: var(--border-subtle);
+}
+
+.timeline-item {
+    position: relative;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+.timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -17px;
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--brand-600);
+    border: 2px solid var(--bg-surface);
+}
+
+.timeline-item strong {
+    color: var(--text-primary);
+    display: block;
+    font-size: 13px;
+}
+
+/* AI Triage Card */
+.ai-triage-card {
+    background: #f8faff;
+    border: 1px solid var(--brand-100);
+    border-radius: var(--radius-lg);
+    padding: 18px;
+}
+
+.ai-sug-list {
+    margin: 8px 0 0 18px;
+    padding: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.ai-sug-list li { margin-bottom: 4px; }
+
+.sla-countdown-box {
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
 }

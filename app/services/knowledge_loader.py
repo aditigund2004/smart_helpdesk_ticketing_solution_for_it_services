@@ -7,4 +7,4 @@ def load_knowledge():
     docs = [doc.strip() for doc in docs if doc.strip()]
     add_documents(docs)
 
-    print("✅ Knowledge Base Loaded")
+    print("Knowledge Base Loaded")

@@ -1,32 +1,35 @@
 from werkzeug.security import generate_password_hash
-import mysql.connector
+import os
 
-# 🔐 Admin details
-EMAIL = "sonali@gmail.com"
-NEW_PASSWORD = "admin123"
+from app.models.user_model import get_connection
+from werkzeug.security import generate_password_hash
 
-# 🔌 MySQL connection
-conn = mysql.connector.connect(
-    host="localhost",
-    user="root",
-    password="root",
-    database="MySQL"
-)
 
-cursor = conn.cursor()
+def main():
+    email = os.getenv("RESET_ADMIN_EMAIL", "").strip()
+    new_password = os.getenv("RESET_ADMIN_PASSWORD", "")
+    if not email or not new_password:
+        raise RuntimeError(
+            "Set RESET_ADMIN_EMAIL and RESET_ADMIN_PASSWORD before resetting an account."
+        )
 
-# 🔒 Hash password
-hashed_password = generate_password_hash(NEW_PASSWORD)
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "UPDATE users SET password=%s WHERE email=%s",
+            (generate_password_hash(new_password), email),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            raise RuntimeError("No single account matched RESET_ADMIN_EMAIL.")
+        connection.commit()
+        cursor.close()
+    finally:
+        connection.close()
 
-# 🔄 Update password
-cursor.execute(
-    "UPDATE users SET password=%s WHERE email=%s",
-    (hashed_password, EMAIL)
-)
+    print("Administrator password updated.")
 
-conn.commit()
 
-print("✅ Admin password reset successfully!")
-
-cursor.close()
-conn.close()
+if __name__ == "__main__":
+    main()
