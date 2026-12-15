@@ -807,6 +807,7 @@ def test_organization_self_registration_creates_admin_and_logs_in(client):
         "company_id": 9,
     }
     with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_feature_config", return_value={}), \
          patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
          patch("app.routes.api.auth_api.list_plans", return_value=[{"id": 1, "code": "starter", "name": "Starter"}]), \
          patch("app.routes.api.auth_api.create_company", return_value=9) as mock_create_co, \
@@ -816,6 +817,7 @@ def test_organization_self_registration_creates_admin_and_logs_in(client):
          patch("app.routes.api.auth_api.log_saas_event"), \
          patch("app.routes.api.auth_api.record_login_activity", return_value=12), \
          patch("app.routes.api.auth_api.platform_setting", return_value="SmartDesk AI"), \
+         patch("app.routes.api.auth_api.list_announcements", return_value=[]), \
          patch("app.routes.api.auth_api.get_org_feature_matrix", return_value={}), \
          patch("app.routes.api.auth_api.get_effective_permissions", return_value={}), \
          patch("app.routes.api.auth_api.get_all_tickets", return_value=[]):
@@ -857,6 +859,7 @@ def test_employee_join_requires_admin_approval_and_invitations_auto_activate(cli
 
     # 1) Direct join -> pending approval
     with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_feature_config", return_value={}), \
          patch("app.routes.api.auth_api.get_company", return_value=fake_company), \
          patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
          patch("app.routes.api.auth_api.ensure_within_plan"), \
@@ -900,7 +903,7 @@ def test_employee_join_requires_admin_approval_and_invitations_auto_activate(cli
         sess["role"] = "company_admin"
         sess["company_id"] = 9
 
-    with patch("app.routes.api.admin_api.has_permission", return_value=True), \
+    with patch("app.routes.api.admin_api.enforce_perm", return_value=None), \
          patch("app.routes.api.admin_api.update_company_user_status", return_value=pending_user) as mock_upd, \
          patch("app.routes.api.admin_api.log_saas_event"):
         app_resp = client.post("/api/admin/users/71/approve")
@@ -924,6 +927,7 @@ def test_employee_join_requires_admin_approval_and_invitations_auto_activate(cli
         "expires_at": None,
     }
     with patch("app.routes.api.auth_api.ensure_saas_schema"), \
+         patch("app.routes.api.auth_api.get_feature_config", return_value={}), \
          patch("app.routes.api.auth_api.get_invitation_by_token", return_value=invite_row), \
          patch("app.routes.api.auth_api.get_company", return_value=fake_company), \
          patch("app.routes.api.auth_api.get_user_by_email", return_value=None), \
