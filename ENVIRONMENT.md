@@ -32,7 +32,7 @@ credentials, tokens, or private API keys.
 
 `init_db.py` requires `BOOTSTRAP_ADMIN_EMAIL` and
 `BOOTSTRAP_ADMIN_PASSWORD` for initial administrator creation.
-`reset_admin_password.py` requires `RESET_ADMIN_EMAIL` and
+`app/utils/reset_admin_password.py` (`python -m app.utils.reset_admin_password`) requires `RESET_ADMIN_EMAIL` and
 `RESET_ADMIN_PASSWORD`. Supply these only to the one-off command and unset them
 afterward.
 
